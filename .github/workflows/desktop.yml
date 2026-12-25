@@ -1,0 +1,127 @@
+name: Desktop builds
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guide:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node docs/guide.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guide
+          path: docs/guide.pdf
+          if-no-files-found: error
+      - run: npm run test:ui
+
+  package:
+    name: Package ${{ matrix.platform }}
+    needs: guide
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-arm64
+            os: macos-15
+          - platform: Windows-x64
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guide
+          path: docs
+      - run: npm ci
+      - name: Prepare versioned guide and stable Rust
+        run: |
+          mkdir -p artifacts
+          version=$(node -p "require('./package.json').version")
+          cp docs/guide.pdf "artifacts/Lark Bridge $version 使用说明书.pdf"
+          rustup default stable
+          rustc --version
+      - name: Test and package Apple Silicon
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          npm run build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          npm run tauri -- build --bundles app -- --locked
+          bash packaging/mac.sh
+          python3 packaging/verify.py --only mac
+      - name: Cross-compile Windows and check NSIS installer
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+          RC: x86_64-w64-mingw32-windres
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 nsis
+          rustup target add x86_64-pc-windows-gnu
+          npm run build
+          cargo build --release --locked --target x86_64-pc-windows-gnu --features custom-protocol --manifest-path src-tauri/Cargo.toml
+          makensis -V2 packaging/windows.nsi
+          python3 packaging/verify.py --only windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            artifacts/*.dmg
+            artifacts/*.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  bundle:
+    name: Verified downloads
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Check release set
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cd artifacts
+          test -s "Lark Bridge $version macOS arm64.dmg"
+          test -s "Lark Bridge $version Windows x64 Setup.exe"
+          mv guide.pdf "Lark Bridge $version 使用说明书.pdf"
+          sha256sum *.dmg *.exe *.pdf > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Lark-Bridge
+          path: artifacts/
+          if-no-files-found: error
+          compression-level: 0

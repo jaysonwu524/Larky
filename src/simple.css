@@ -1,0 +1,293 @@
+aside {
+  padding: 25px 14px 18px;
+}
+nav {
+  gap: 5px;
+  margin-top: 32px;
+}
+nav button,
+.foot .stopAll {
+  font-size: 14px;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+nav svg,
+.foot svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.toolsToggle svg:last-child {
+  width: 15px;
+  margin-left: auto;
+}
+.toolsToggle[aria-expanded="true"] svg:last-child,
+.accountOptions[open] > summary svg {
+  transform: rotate(180deg);
+}
+#moreTools:not([hidden]) {
+  display: grid;
+  gap: 2px;
+}
+#moreTools button {
+  min-height: 34px;
+  padding: 5px 0 5px 24px;
+  font-size: 13px;
+}
+#moreTools svg {
+  width: 16px;
+}
+.foot nav {
+  margin-top: 4px;
+}
+.foot .stopAll {
+  color: #943c20;
+}
+.version {
+  padding: 15px 10px 3px;
+  margin-top: 12px;
+}
+.accountPage .onboard {
+  border: 0;
+  background: var(--subtle);
+  padding: 16px 22px;
+}
+.accountPage .onboard ol {
+  margin: 0;
+  justify-content: center;
+}
+.accountPage .onboard li {
+  font-size: 14px;
+}
+.accountPage .onboard li:not(:last-child):after {
+  width: clamp(24px, 7vw, 100px);
+}
+.accountTitle {
+  margin: 28px 0 14px;
+  min-height: 32px;
+}
+.accountTitle h2 {
+  font-size: 17px;
+}
+.accountPage .accounts {
+  gap: 14px;
+}
+.accountPage .account {
+  padding: 21px 22px;
+  box-shadow: none;
+}
+.accountPage .badge {
+  height: 42px;
+  width: 42px;
+}
+.badge.b {
+  background: #ddf6ef;
+  color: #00695c;
+}
+.accountPage .account h2 {
+  font-size: 16px;
+}
+.accountPage .account p {
+  font-size: 13px;
+}
+.accountPage .account > .row {
+  gap: 15px;
+}
+.accountPage .account > .row button {
+  min-height: 38px;
+}
+.accountPage .account > .row .state {
+  display: inline-flex;
+}
+.accountOptions {
+  margin-top: 10px;
+  padding-left: 57px;
+}
+.accountOptions > summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  width: fit-content;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.accountOptions > summary::-webkit-details-marker {
+  display: none;
+}
+.accountOptions > summary svg {
+  width: 14px;
+  height: 14px;
+}
+.accountOptions[open] > summary,
+.accountOptions > summary:hover {
+  color: var(--green);
+}
+.accountOptions[open] {
+  padding-bottom: 2px;
+}
+.accountOptions .row,
+.pinEntry .row,
+.quickStart,
+.accountLinks {
+  flex-wrap: wrap;
+}
+.pinEntry {
+  padding: 15px 0 0 57px;
+}
+.pinEntry form {
+  margin-top: 10px;
+}
+.pinEntry input {
+  width: 126px;
+}
+.quickStart {
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+  border-radius: 14px;
+  background: #eef8f5;
+  padding: 17px 20px;
+}
+.quickStart .grow {
+  min-width: 214px;
+}
+.quickStart p {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.accountLinks {
+  margin-top: 13px;
+  justify-content: space-between;
+}
+.accountLinks .link {
+  padding-left: 0;
+}
+.accountPage .safety {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.firstEmpty {
+  text-align: center;
+  padding: 55px 0;
+}
+.firstEmpty h2 {
+  margin-top: 12px;
+}
+.firstEmpty button {
+  margin-top: 22px;
+}
+.formatChoice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 22px 0 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  font-weight: 550;
+}
+.formatChoice select {
+  min-width: 128px;
+}
+@media (max-height: 740px) {
+  aside {
+    padding-top: 15px;
+  }
+  nav {
+    margin-top: 17px;
+    gap: 2px;
+  }
+  nav button,
+  .foot .stopAll {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+  #moreTools button {
+    min-height: 29px;
+    padding-block: 4px;
+  }
+  .accountTitle {
+    margin: 16px 0 10px;
+  }
+  .accountPage .account {
+    padding: 15px 18px;
+  }
+  .accountPage .onboard {
+    padding: 12px 18px;
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 960px) {
+  .accountPage .onboard li:not(:last-child):after {
+    width: 32px;
+  }
+  .accountOptions,
+  .pinEntry {
+    padding-left: 0;
+  }
+  .accountPage .account > .row {
+    gap: 9px;
+  }
+}
+
+.setupSteps {
+  margin: 10px 0 24px;
+}
+.setupSteps .outline,
+.setupSteps .chooser {
+  margin-top: 10px;
+}
+.setupSteps details {
+  margin-top: 10px;
+}
+.setupSteps summary {
+  color: var(--green);
+  cursor: pointer;
+}
+.setupSteps pre {
+  max-height: 210px;
+  overflow: auto;
+}
+.presets {display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:15px 0;font-size:13px}
+.presets button {padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--green)}
+.presets button:hover {background:var(--accent-soft)}
+.botChecklist {margin:10px 0;line-height:1.55}
+.botChecklist .link {justify-self:start;padding:4px 0}
+.health small {display:block;margin-bottom:5px}
+.health .row,.room {flex-wrap:wrap}
+.evt b {overflow-wrap:anywhere}
+.alias {flex-wrap:wrap}
+.alias small {white-space:normal}
+
+.room.groupList {display:grid;gap:6px;align-items:start;margin:8px 0 14px;padding:10px 12px;border-radius:10px;background:var(--subtle);line-height:1.55}
+.groupList .row {gap:6px;flex-wrap:wrap}
+.groupList .link {margin-left:0;justify-self:start;padding:3px 5px}
+.groupList small {font-size:12px}
+.groupList .grow {overflow-wrap:anywhere}
+
+.groupItem {border-top:1px solid var(--line);padding:6px 0}
+.filterRow,.quietDays .row {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.filterRow input,.filterRow select {min-width:0;max-width:100%;flex:1 1 145px;font-size:13px;padding:6px}
+.filterRow input {width:100%}
+.quietDays {margin:10px 0 12px}
+.quietDays button {border:1px solid var(--line);border-radius:8px;background:white;font-size:13px;padding:6px 10px}
+.quietDays button[aria-pressed=true] {background:#dbf4ec;color:#075f52;border-color:#8bcbb9}
+
+.daily .row h2 {margin:0}
+.daily .row {margin-bottom:4px}
+.daily small {display:block;color:var(--muted);font-size:12px;line-height:1.6}
+.daily > small {margin-top:6px}
+.dayLine {
+  display:grid;
+  grid-template-columns:minmax(0,1.8fr) 1fr 1fr 1.35fr;
+  gap:10px;
+  border-top:1px solid var(--line);
+  padding:10px 0 6px;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.dayLine .warn {color:#965000}
+@media(max-width:940px) {
+  .dayLine {grid-template-columns:1.25fr 1fr;row-gap:6px}
+}

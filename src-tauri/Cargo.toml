@@ -1,0 +1,29 @@
+[package]
+name = "lark-bridge"
+version = "0.9.6"
+edition = "2021"
+rust-version = "1.89"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+regex = "1"
+unicode-segmentation = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "blocking"] }
+rand = "0.9"
+sha2 = "0.10"
+base64 = "0.22"
+url = "2"
+chrono = "0.4"
+uuid = { version = "1", features = ["v4"] }
+open = "5"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

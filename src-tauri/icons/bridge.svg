@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+<defs><linearGradient gradientUnits="userSpaceOnUse" id="paper" x1="41" y1="0" x2="57" y2="100"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#FBFDFF"/><stop offset="1" stop-color="#F1F6FF"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="rim" x1="50" y1="0" x2="50" y2="100"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#EFF5FD"/><stop offset="1" stop-color="#D3E0F4"/></linearGradient></defs>
+<g transform="translate(3 3) scale(0.94)">
+<path fill="url(#paper)" stroke="url(#rim)" stroke-width=".6" d="M50 0C72 0 83 0 91 7C100 14.875 100 26.5 100 50S100 85.125 91 93C83 100 72 100 50 100S17 100 9 93C0 85.125 0 73.5 0 50S0 14.875 9 7C17 0 28 0 50 0Z"/>
+<g transform="translate(9 9) scale(0.82)"><defs><linearGradient gradientUnits="userSpaceOnUse" id="jade" x1="20" y1="38" x2="46" y2="8"><stop offset="0" stop-color="#008594"/><stop offset="0.5" stop-color="#00C6A5"/><stop offset="1" stop-color="#29ECB0"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="lagoon" x1="36" y1="33" x2="80" y2="24"><stop offset="0" stop-color="#00618A"/><stop offset="0.5" stop-color="#009CA9"/><stop offset="1" stop-color="#00C3AC"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="mint" x1="14" y1="53" x2="47" y2="25"><stop offset="0" stop-color="#03E2B8"/><stop offset="0.5" stop-color="#00C6B6"/><stop offset="1" stop-color="#00B1C6"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="ocean" x1="20" y1="38" x2="46" y2="8"><stop offset="0" stop-color="#1722A4"/><stop offset="0.5" stop-color="#2261FC"/><stop offset="1" stop-color="#1DAAFF"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="cobalt" x1="36" y1="33" x2="80" y2="24"><stop offset="0" stop-color="#1E1A95"/><stop offset="0.5" stop-color="#1A43D1"/><stop offset="1" stop-color="#2463FB"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="azure" x1="14" y1="53" x2="47" y2="25"><stop offset="0" stop-color="#14B6FF"/><stop offset="0.5" stop-color="#237EFF"/><stop offset="1" stop-color="#4156F8"/></linearGradient></defs>
+<path fill="url(#jade)" d="M9 52C9 21 37 0 65 11.5C48 13 48 28 32 37Z"/>
+<path fill="url(#lagoon)" d="M13 49C28 25 38 42 60 22C70 12.91 80.2 15.5 85.5 23.2L95 28C80 29 79 45 54 46C39 46.6 32 39 13 49Z"/>
+<path fill="url(#mint)" d="M9 52C9 29.5 29 20 55.5 32.5C35 30 30 55 9 55Z"/>
+<circle cx="76" cy="24" r="1.92" fill="#fff"/>
+<g transform="rotate(180 50 50)">
+<path fill="url(#ocean)" d="M9 52C9 21 37 0 65 11.5C48 13 48 28 32 37Z"/>
+<path fill="url(#cobalt)" d="M13 49C28 25 38 42 60 22C70 12.91 80.2 15.5 85.5 23.2L95 28C80 29 79 45 54 46C39 46.6 32 39 13 49Z"/>
+<path fill="url(#azure)" d="M9 52C9 29.5 29 20 55.5 32.5C35 30 30 55 9 55Z"/>
+<circle cx="76" cy="24" r="1.92" fill="#fff"/>
+</g></g>
+</g>
+</svg>

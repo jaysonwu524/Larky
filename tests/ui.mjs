@@ -1,0 +1,503 @@
+import { desktopFixture } from "./fixture.mjs";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+mkdirSync(".build", { recursive: true });
+const srv = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const url = srv.resolvedUrls.local[0];
+const b = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await b.newPage({ viewport: { width: 1050, height: 744 } });
+  const errors = [];
+  page.setDefaultTimeout(3000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("request", (r) => {
+    if (!r.url().startsWith(url)) errors.push(r.url());
+  });
+  const click = async (name) => {
+    const button = page.getByRole("button", { name, exact: true });
+    if (
+      [
+        "运行记录",
+        "AI 助手",
+        "收发测试",
+        "配置清单",
+        "共同空档",
+        "重点与复核",
+      ].includes(name) &&
+      (await page.locator(".toolsToggle").getAttribute("aria-expanded")) ===
+        "false"
+    )
+      await page.locator(".toolsToggle").click();
+    await button.click({ timeout: 3000 });
+  };
+  await page.addInitScript(desktopFixture, false);
+  await page.goto(url);
+  await page.waitForSelector(".accounts");
+  assert.doesNotMatch(await page.innerText("body"), /离线体验|离线演示/);
+  await page.evaluate(()=>window.mockPanel({preflight:Array(10).fill(false)}));
+  await page.getByText("预检机器人 B · 无需验证码").waitFor({timeout:6500});
+  await click("预检机器人 B · 无需验证码");
+  await click("取消");
+  assert.equal(await page.evaluate(()=>window.calls.length),0);
+  await click("预检机器人 B · 无需验证码");
+  await click("发送一张测试卡");
+  await page.getByText(/机器人预检通过/).first().waitFor();
+  await click("自动转发");
+  await click("外部群提醒");
+  await click("重新测试");
+  await click("生成测试短语");
+  assert(await page.getByLabel("包含外部群 / 外部成员").isChecked());
+  await click("只读检查");
+  await page.getByText(/前往自动转发，确认账号/).click();
+  await click("确认群 T001");
+  await click("取消");
+  await click("确认群 T001");
+  await click("确认群");
+  await page.getByText(/已确认外部范围/).first().waitFor();
+  assert(await page.getByLabel("包含外部群和外部成员").isChecked());
+  await click("开启 A → B");
+  assert.match(await page.innerText("dialog"), /含外部成员/);
+  await click("取消");
+  assert.deepEqual(await page.evaluate(()=>window.calls.map(x=>x.op)),["preflight","start","probe","approve_external_room"]);
+  await click("添加其他群");
+  await click("重新生成");
+  await page.getByLabel("包含外部群 / 外部成员").uncheck();
+  await click("只读检查");
+  await page.getByText(/前往自动转发，确认账号/).click();
+  await click("确认群 T003");
+  await click("确认群");
+  await page.getByText("已确认 2 / 20 个群").waitFor();
+  await page.getByLabel("群筛选 T003").selectOption("keywords");
+  assert(await page.getByRole("button",{name:"保存筛选"}).isDisabled());
+  await page.getByLabel("群关键词 T003").fill("评审，交付");
+  await click("保存筛选");
+  await page.locator(".filterRow button").first().waitFor({state:"detached"});
+  await page.screenshot({path:".build/group080.png",fullPage:true});
+  await click("开启 A → B");
+  assert.match(await page.innerText("dialog"), /T001（含外部成员）仅 @我.*T003（仅内部）含关键词/);
+  await click("取消");
+  await page.getByRole("button",{name:"移除群",exact:true}).last().click();
+  await click("确认移除");
+  await page.getByText("已确认 1 / 20 个群").waitFor();
+  assert.match(await page.innerText(".groupList"),/T001/);
+  assert.doesNotMatch(await page.innerText(".groupList"),/T003/);
+  console.log("OK: preflight, external scope, multiple groups, independent removal and drafts");
+  await page.reload();
+  await page.waitForSelector(".accounts");
+  await click("更多工具");
+  await page.screenshot({ path: ".build/demo.png" });
+  await click("自动转发");
+  await page.getByLabel("消息提醒内容").selectOption("digest");
+  assert.match(await page.innerText(".bubble"), /评审改到/);
+  await click("开启 A → B");
+  await click("取消");
+  await click("开启 A → B");
+  await click("确认开启");
+  assert.match(await page.innerText(".preview"), /模拟完成/);
+  const totals = await page.innerText(".telemetry");
+  assert.match(totals, /已计入消息\s*2 条/);
+  assert.match(totals, /机器人投递\s*1 次/);
+  await page.setViewportSize({ width: 1050, height: 850 });
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: ".build/auto-preview.png", fullPage: true });
+  await click("运行概览");
+  await page.mouse.move(1, 1);
+  await page.getByRole("button", { name: "运行概览", exact: true }).waitFor();
+  await page.screenshot({
+    path: ".build/overview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  assert.match(await page.innerText(".desk"), /合并简报/);
+  await click("暂停转发");
+  await click("恢复转发");
+  await click("确认恢复");
+  assert.equal(await page.locator(".lane .good").count(), 1);
+  await click("运行记录");
+  await page.getByLabel("记录方向").selectOption("0");
+  assert.match(await page.innerText(".daily"), /2 条消息/);
+  assert.match(await page.innerText(".daily"), /检查 120 轮/);
+  await page.getByLabel("记录类型").selectOption("gap");
+  assert.match(await page.innerText(".daily"), /异常 1 次 · 超出回看 1 次/);
+  assert.match(await page.innerText(".evt"), /请在飞书核对 .* 至 .*已超出回看范围/);
+  await page.screenshot({path:".build/day093.png",fullPage:true});
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+      writeText:async text=>{window.summaryText=text;}
+    }});
+    window.mockPanel({aliases:["模拟来源","模拟接收",...Array(8).fill("")]});
+  });
+  await page.locator(".dayLine").getByText(/模拟来源 → 模拟接收/).waitFor({timeout:6500});
+  await click("导出诊断日志");
+  await page.getByText(/已保存到.*诊断-test.txt/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.reportArgs),{source:0,kind:"gap"});
+  await click("复制汇总");
+  const clipboard=await page.evaluate(()=>window.summaryText);
+  assert.match(clipboard,/A → B \| .*Z \| .*Z \| 120 \| 2 \| 0 \| 1 \| 0 \| 1 \| 1/);
+  assert.doesNotMatch(clipboard,/模拟来源|模拟接收|模拟完成/);
+  await page.setViewportSize({width:850,height:630});
+  assert(await page.locator(".daily").evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.evaluate(()=>window.mockPanel({protected:true}));
+  await page.getByText("已隐藏本机内容").waitFor({timeout:6500});
+  assert.equal(await page.locator(".dayLine").count(),0);
+  assert.doesNotMatch(await page.innerText("main"),/模拟来源|模拟接收/);
+  await page.evaluate(()=>window.mockPanel({protected:false,aliases:Array(10).fill("")}));
+  await page.locator(".dayLine").getByText(/A → B/).waitFor({timeout:6500});
+  await page.setViewportSize({width:1050,height:850});
+  await page.getByLabel("记录类型").selectOption("recovery");
+  assert.match(await page.innerText(".evt"), /续查 1 页.*新候选 2 条.*跳过重复 3 次/);
+  await page.getByText(/收到 3 条消息，为什么/).click();
+  assert.match(await page.innerText("main"), /补入已包含在计入条数内/);
+  await page.screenshot({path:".build/scan091.png",fullPage:true});
+  await page.getByLabel("记录类型").selectOption("sent");
+  assert.equal(await page.locator(".evt").count(), 1);
+  await click("清空记录");
+  await click("清空");
+  assert.equal(await page.locator(".evt").count(), 0);
+  assert.equal(await page.locator(".daily").count(), 0);
+  await page.evaluate(()=>{window.reportFailure=true});
+  await click("导出诊断日志");
+  await page.getByText(/导出失败.*检查下载文件夹/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.reportArgs),{source:null,kind:"all"});
+  await click("自动转发");
+  await page.locator(".routes button").last().click();
+  await page.getByLabel("消息提醒内容").selectOption("summary");
+  assert.match(await page.innerText(".bubble"), /重点摘录/);
+  await page.locator(".moreRules summary").click();
+  await page.getByLabel("检查间隔").selectOption("60");
+  await page.getByLabel("发送方式").selectOption("each");
+  await page.getByLabel("免打扰", { exact: true }).check();
+  await click("周一至周五");
+  await page.getByLabel("复核近期私聊").check();
+  await page.getByLabel("群消息（默认仅 @我）").check();
+  await click("开启 B → A");
+  assert.match(await page.innerText("dialog"), /60 秒检查/);
+  assert.match(await page.innerText("dialog"), /周一至周五 22:00 – 次日 08:00/);
+  assert.match(await page.innerText("dialog"), /额外读取/);
+  await click("确认开启");
+  assert.match(await page.innerText(".telemetry"), /投递\s*2 次/);
+  assert.equal(await page.locator(".routes .running").count(), 2);
+  await click("关闭此方向");
+  await click("确认关闭");
+  assert.equal(await page.locator(".routes .running").count(), 1);
+  await click("停止全部转发");
+  await click("全部关闭");
+  assert.equal(await page.locator(".routes .running").count(), 0);
+  await page.setViewportSize({ width: 850, height: 630 });
+  assert(await page.evaluate(() => document.body.scrollWidth <= 850));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: ".build/auto-mini.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 1050, height: 950 });
+  await page.locator(".routes button").first().click();
+  await page.getByLabel("日历提醒", { exact: true }).check();
+  await page.getByLabel("提前提醒").selectOption("15");
+  assert.match(await page.innerText(".pushCard"), /15 分钟后/);
+  assert.doesNotMatch(await page.innerText(".pushCard"), /项目评审/);
+  await page.getByLabel("附上日程标题摘录").check();
+  await page.getByLabel("每日简报", { exact: true }).check();
+  await page.getByLabel("每日简报时间").fill("08:45");
+  await page.getByLabel("每日简报时间").blur();
+  assert.match(await page.innerText(".pushCard"), /项目评审/);
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: ".build/calendar04.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByLabel("真人私聊（含跨企业）").uncheck();
+  await click("开启 A → B");
+  assert.match(await page.innerText("dialog"), /每日 08:45/);
+  assert.match(await page.innerText("dialog"), /包含非私密/);
+  await click("确认开启");
+  assert.match(await page.innerText(".telemetry"), /日历卡片\s*1 次/);
+  await page.locator(".routes button").last().click();
+  await page.getByLabel("日历提醒", { exact: true }).check();
+  await click("开启 B → A");
+  await click("确认开启");
+  await click("运行概览");
+  await page.locator(".cross").waitFor({ timeout: 3000 });
+  await click("停止全部转发");
+  await click("全部关闭");
+  assert.equal(await page.locator(".cross").count(), 0);
+  await click("本机设置");
+  await click("保存本机连接");
+  await click("移除本机记忆");
+  await click("移除");
+  await page.getByText("保存本机连接").waitFor();
+  await page.setViewportSize({ width: 1050, height: 744 });
+  await click("账号连接");
+  await page.locator(".accountOptions summary").first().click();
+  await page.getByLabel("账号 A 的本机别名").fill("研发部");
+  await page.getByRole("button", { name: "应用别名" }).first().click();
+  await click("运行概览");
+  assert.match(await page.innerText(".desk"), /研发部/);
+  await click("账号连接");
+  await click("收发测试");
+  assert.equal(
+    await page
+      .locator(".directions button")
+      .last()
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.locator(".directions button").first().click();
+  await click("生成测试短语");
+  await click("只读检查");
+  await page.waitForSelector(".result");
+  assert.match(await page.innerText(".result"), /匹配 1 条/);
+  await page.screenshot({ path: ".build/probe.png", fullPage: true });
+  await click("预览提醒");
+  await click("取消");
+  await click("预览提醒");
+  await click("确认发送");
+  assert(await page.getByText("已完成", { exact: true }).isDisabled());
+  await page.locator(".directions button").last().click();
+  await click("生成测试短语");
+  await page.locator("select").first().selectOption("group");
+  await page.locator("select").last().selectOption("yes");
+  await click("只读检查");
+  await click("预览提醒");
+  assert.match(await page.innerText("dialog"), /群内 @我/);
+  await click("确认发送");
+  await click("配置清单");
+  assert.match(await page.innerText("main"), /127.0.0.1:17653/);
+  await page.setViewportSize({ width: 850, height: 630 });
+  await click("返回账号连接");
+  assert(await page.evaluate(() => document.body.scrollWidth <= 850));
+  await page.reload();
+  await page.waitForSelector(".accountOptions");
+  await click("更多工具");
+  assert.equal(await page.getByLabel("账号 A 的本机别名").inputValue(), "");
+  await page.locator(".accountOptions summary").first().click();
+  await page.getByLabel("账号 A 的本机别名").fill("研发部");
+  await page.getByRole("button", { name: "应用别名" }).first().click();
+  await click("运行概览");
+  assert.match(await page.innerText(".desk"), /研发部/);
+  await click("账号连接");
+  await click("收发测试");
+  assert.equal(await page.locator(".result").count(), 0);
+  await page.setViewportSize({ width: 1120, height: 875 });
+  const shot = async (name) => {
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: ".build/" + name + "06.png",
+      fullPage: true,
+      animations: "disabled",
+    });
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  };
+  await click("账号连接");
+  await click("添加账号");
+  await click("连接账号 C");
+  await page.locator("[name=app]").fill("cli_example");
+  await page.locator("[name=secret]").fill("test");
+  await click("打开浏览器授权");
+  assert.match(await page.innerText(".accounts"), /测试公司 C/);
+  await page.locator(".accountOptions summary").first().click();
+  await page.locator(".trust summary").first().click();
+  await page.getByLabel("验证频率 A").selectOption("-2");
+  await page.getByLabel("自定义天数").fill("42");
+  await shot("trust");
+  await page.getByRole("button", { name: "应用周期" }).first().click();
+  assert.match(await page.innerText("dialog"), /42/);
+  await click("取消");
+  await click("配置清单");
+  await page.getByLabel("包含只读日历").check();
+  await page.getByText("查看 8 项权限").click();
+  assert.match(await page.innerText("main"), /calendar:calendar/);
+  await shot("guide");
+  await click("自动转发");
+  await page.locator(".routes button").last().click();
+  await page.getByLabel("默认接收账号").selectOption("1");
+  await page.locator(".dest input").check();
+  await shot("multi");
+  await click("开启 C → B");
+  assert.match(await page.innerText("dialog"), /切换时也允许/);
+  await click("确认开启");
+  await click("运行概览");
+  await page.getByLabel("工作账号").selectOption("0");
+  await page.getByLabel("会议模式").selectOption("15");
+  await shot("work");
+  await click("共享屏幕保护");
+  assert.doesNotMatch(await page.innerText("body"), /测试公司 C|研发部/);
+  await click("解除保护");
+  await click("共同空档");
+  await page.getByLabel("工作日").selectOption("1");
+  await click("查找空档");
+  assert.match(await page.innerText("main"), /存在跨账号重叠/);
+  await shot("calendar");
+  await click("AI 助手");
+  await click("今日决策");
+  await click("从近期私聊选取");
+  await click("只读查询");
+  await click("加入材料");
+  assert.match(await page.locator("textarea").inputValue(), /核对评审时间/);
+  await click("预览请求");
+  await shot("assistant");
+  await click("确认发送一次");
+  assert.match(await page.innerText("main"), /模拟结果/);
+  await click("消息分级");
+  await click("预览请求");
+  await click("确认发送一次");
+  await page.getByText(/引文未匹配提交材料/).waitFor();
+  assert(await page.getByRole("button",{name:"加入简报"}).isDisabled());
+  await page.locator(".itemSelect input").first().check();
+  await shot("priority");
+  await click("加入简报");
+  await page.locator(".suite .chooser > button").filter({hasText:/^B\s/}).first().click();
+  assert.equal(await page.locator("textarea").inputValue(),"");
+  await click("待办提取");
+  await page.locator("textarea").fill("B 的专属待办");
+  await click("预览请求");
+  await click("确认发送一次");
+  await page.getByText(/模型格式不兼容/).waitFor();
+  await click("加入简报");
+  await page.locator(".localBrief summary").click();
+  const brief = await page.innerText(".localBrief");
+  assert.match(brief,/2 个账号 · 2 项/);
+  assert.match(brief,/核对评审时间/);
+  assert.doesNotMatch(brief,/错误引用|不存在的引文/);
+  const calls = await page.evaluate(()=>window.modelCalls);
+  assert.equal(calls.length,6);
+  assert(calls.slice(-2).every(r=>r.index===1 && r.text==="B 的专属待办"));
+  await page.locator(".localBrief button").filter({hasText:"移除"}).first().click();
+  assert.doesNotMatch(await page.innerText(".localBrief"),/核对评审/);
+  await click("重点与复核");
+  await click("AI 助手");
+  assert.match(await page.innerText(".localBrief"), /0 个账号 · 0 项/);
+  console.log("OK: selective local brief, quote check, account isolation and text fallback");
+  await click("重点与复核");
+  await shot("review");
+  console.log(
+    "OK: third account, target approvals, custom trust, work, protection, availability, assistant preview",
+  );
+  const desktop = await b.newPage({ viewport: { width: 1050, height: 744 } });
+  desktop.on("pageerror", (e) => errors.push(e.message));
+  await desktop.addInitScript(desktopFixture, true);
+  await desktop.goto(url);
+  await desktop.waitForSelector(".accounts");
+  const press = async (name) =>
+    desktop.getByRole("button", { name, exact: true }).click({ timeout: 3000 });
+  await desktop.screenshot({ path: ".build/connect.png" });
+  const tray = (page, index = 0, failed = false) =>
+    desktop.evaluate(
+      (detail) => {
+        window.dispatchEvent(new CustomEvent("bridge:navigate", { detail }));
+      },
+      [page, index, failed],
+    );
+  assert.equal(await desktop.locator("nav button:visible").count(), 6);
+  assert.doesNotMatch(
+    await desktop.innerText("body"),
+    /离线体验|添加账号|测试续期|验证频率/,
+  );
+  await tray(3, 1);
+  await desktop.getByRole("button", { name: "去连接账号" }).waitFor();
+  await tray(4, 0, true);
+  await desktop.getByText(/快捷操作未完成/).waitFor({ timeout: 3000 });
+  assert.match(await desktop.innerText(".prefs"), /双鸽图标/);
+  await tray(6);
+  await desktop
+    .getByRole("heading", { name: "运行记录", exact: true })
+    .waitFor({ timeout: 3000 });
+  await tray(0);
+
+  for (const id of ["A", "B"]) {
+    await press("连接账号 " + id);
+    await desktop.locator("[name=app]").fill("cli_example");
+    await desktop.locator("[name=secret]").fill("mock-only");
+    await press("打开浏览器授权");
+    await press("确认本人");
+    if (id === "A")
+      assert.equal(await desktop.getByText("发送验证消息").count(), 0);
+  }
+  await desktop.screenshot({ path: ".build/verify-step.png" });
+  assert.equal(await desktop.getByText("发送验证消息").count(), 1);
+  await press("调换方向");
+  assert(
+    await desktop.locator("#account-0").getByText("发送验证消息").isVisible(),
+  );
+  await press("调换方向");
+  await press("发送验证消息");
+  await press("发送测试码");
+  await desktop.locator("[name=pin]").fill("123456");
+  await press("验证");
+  await desktop.getByText("接收已验证").waitFor({ timeout: 3000 });
+  await desktop.setViewportSize({ width: 850, height: 630 });
+  const startButton = desktop.getByRole("button",{name:"开启 A → B 提醒",exact:true});
+  const bounds = await startButton.boundingBox();
+  assert(bounds && bounds.y >= 0 && bounds.y+ bounds.height <= 630);
+  await desktop.screenshot({ path: ".build/start-step.png" });
+  const reviewOption = desktop.getByLabel("复核近期私聊（可选）");
+  assert(!(await reviewOption.isChecked()));
+  const oneDay = desktop.getByLabel("仅运行 24 小时，到期自动关闭");
+  assert(!(await oneDay.isChecked()));
+  await oneDay.check();
+  await reviewOption.check();
+  await press("开启 A → B 提醒");
+  assert.match(await desktop.innerText("dialog"),/额外读取最近 5 分钟/);
+  assert.match(await desktop.innerText("dialog"),/暂停、休眠和重启都不会延长/);
+  await press("取消");
+  await oneDay.uncheck();
+  await reviewOption.uncheck();
+  const actions = async () => desktop.evaluate(() => window.calls);
+  assert.equal((await actions()).filter((x) => x.op === "enable").length, 0);
+  assert.deepEqual(
+    (await actions()).filter((x) => x.op === "challenge"),
+    [{ op: "challenge", index: 1 }],
+  );
+  await press("开启 A → B 提醒");
+  await press("确认开启");
+  await desktop.locator(".lane").first().waitFor();
+  assert.deepEqual((await actions()).at(-1), {
+    op: "enable",
+    index: 0,
+    rule: {
+      target: 1,
+      also: 0,
+      dm: true,
+      mode: "count",
+      enabled: true,
+      interval: 30,
+      verify: false,
+      calendar: null,
+      group: false,
+      external: false,
+      quiet: null,
+      separate: false,
+    },
+  });
+  await tray(3, 1);
+  await desktop.waitForSelector(".routes");
+  assert.match(await desktop.innerText(".preview"), /发给账号 A/);
+  await tray(3, 0);
+  await desktop
+    .getByText("发给账号 B", { exact: true })
+    .waitFor({ timeout: 3000 });
+  await press("账号连接");
+  await desktop.locator(".accountOptions summary").first().click();
+  await press("断开");
+  await press("确认断开");
+  await desktop
+    .getByText("连接账号 A", { exact: true })
+    .waitFor({ timeout: 3000 });
+  assert.deepEqual(errors, []);
+  console.log(
+    "OK: first run, role switch, receiver only, opt-in, counting defaults, native navigation and both directions",
+  );
+} finally {
+  await b.close();
+  srv.httpServer.close();
+}

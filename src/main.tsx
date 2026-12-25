@@ -1,0 +1,948 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  IconUsers,
+  IconArrowsRightLeft,
+  IconListCheck,
+  IconChevronDown,
+  IconArrowRight,
+  IconCopy,
+  IconCircleCheck,
+  IconArrowUpRight,
+  IconX,
+  IconSend,
+  IconAlertCircle,
+  IconMessage2,
+  IconDeviceDesktop,
+  IconShieldCheck,
+  IconLoader2,
+} from "@tabler/icons-react";
+import { type Action, type Slots } from "./model";
+import "./style.css";
+import { Automation, Settings, usePanel, type Rule } from "./Automation";
+import { Home, Activity, LocalCheck } from "./Home";
+import {
+  IconAdjustments,
+  IconSettings,
+  IconLayoutDashboard,
+  IconHistory,
+} from "@tabler/icons-react";
+import { labels, descriptions, PageGuide } from "./Guide";
+import "./experience.css";
+import { Accounts } from "./Accounts";
+import "./simple.css";
+const tools = [9, 8, 7, 6, 1, 2];
+const icons = [
+  IconUsers,
+  IconArrowsRightLeft,
+  IconListCheck,
+  IconAdjustments,
+  IconSettings,
+  IconLayoutDashboard,
+  IconHistory,
+  IconSparkles,
+  IconCalendarTime,
+  IconListDetails,
+  IconBook,
+];
+const redirect = "http://127.0.0.1:17653/oauth/callback";
+const scopes = [
+  "offline_access",
+  "search:message",
+  "im:message:readonly",
+  "im:message.p2p_msg:get_as_user",
+  "im:message.group_msg:get_as_user",
+];
+const native = isTauri();
+import { letter } from "./model";
+import { Workspace, Setup } from "./Workspace";
+import {
+  IconSparkles,
+  IconCalendarTime,
+  IconBook,
+  IconListDetails,
+} from "@tabler/icons-react";
+function Badge({ i }: { i: number }) {
+  return <span className={"badge " + (i ? "b" : "a")}>{letter(i)}</span>;
+}
+type Modal = { title: string; body: string; label: string; go: () => void };
+function App() {
+  const [slots, setSlots] = useState<Slots>([null, null]);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [expanded, expand] = useState(false);
+  const [page, setPage] = useState(0),
+    [i, select] = useState(0),
+    [busy, setBusy] = useState(""),
+    [note, setNote] = useState(""),
+    [error, setError] = useState("");
+  const [prepared, setPrepared] = useState<(string | null)[]>([null, null]);
+  const [connecting, connect] = useState<number | null>(null),
+    [modal, setModal] = useState<Modal | null>(null);
+  const [group, setGroup] = useState(false),
+    [keyword, setKeyword] = useState(false),
+    [external, setExternal] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null),
+    lock = useRef(false);
+  const drafts = useRef<Record<number, Rule>>({});
+  const [suggestion, suggest] = useState<number | null>(null);
+  const groupIntent = useRef<boolean | null>(null);
+  const [testDest, setTestDest] = useState<number | null>(null);
+  const target =
+    testDest != null && testDest !== i && testDest < slots.length
+      ? testDest
+      : i === 0
+        ? 1
+        : 0;
+  const from = slots[i],
+    to = slots[target],
+    trial = from?.trial,
+    res = trial?.result;
+  const ctl = usePanel(slots);
+  useEffect(() => {
+    if (ctl.panel.trusted)
+      setSlots((old) =>
+        old.map((x, k) =>
+          x
+            ? {
+                ...x,
+                verified: !!ctl.panel.trusted?.[k],
+                pending: ctl.panel.awaiting_pin?.[k] ?? x.pending,
+                renewable: ctl.panel.refresh?.[k]?.[0] ?? x.renewable,
+                refresh_until: ctl.panel.refresh?.[k]
+                  ? ctl.panel.refresh[k][1]
+                  : x.refresh_until,
+              }
+            : null,
+        ),
+      );
+  }, [ctl.panel.trusted?.join(), ctl.panel.refresh?.join(), ctl.panel.awaiting_pin?.join()]);
+  const running = ctl.panel.rules.some((r) => r.enabled);
+  const ready = slots.filter((s) => s?.confirmed && s.renewable).length >= 2;
+  const started = running || ctl.panel.paused.some(Boolean);
+  const initialView = useRef(true);
+  useEffect(() => {
+    if (!initialView.current || !ctl.panel.trusted) return;
+    initialView.current = false;
+    if (started) setPage(5);
+  }, [started, ctl.panel.trusted]);
+  const needsAccounts = !started && !ready;
+  const needsAttention = !!(
+    ctl.problem ||
+    ctl.panel.error ||
+    ctl.panel.stats.some((s) => s.warning)
+  );
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error || ctl.problem)
+      notice.current?.scrollIntoView({ block: "nearest" });
+  }, [error, ctl.problem]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(""), 5200);
+    return () => clearTimeout(timer);
+  }, [note]);
+  function jumpToAccount(k: number, purpose?: "calendar" | "verify") {
+    const options = purpose === "calendar";
+    if (purpose === "verify" && k < 2) setChosen(k);
+    change(0);
+    if (options)
+      requestAnimationFrame(() => {
+        const d = document.querySelector<HTMLDetailsElement>(
+          "#account-" + k + " .accountOptions",
+        );
+        if (d) d.open = true;
+      });
+    requestAnimationFrame(() =>
+      document.getElementById("account-" + k)?.focus(),
+    );
+  }
+  function clear() {
+    setError("");
+    setNote("");
+  }
+  function change(p: number) {
+    clear();
+    if (p !== 3) suggest(null);
+    if (p !== 1) groupIntent.current = null;
+    setPage(p);
+    expand(tools.includes(p));
+    initialView.current = false;
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>("main h1")
+        ?.focus({ preventScroll: true }),
+    );
+    window.scrollTo(0, 0);
+  }
+  function direction(k: number) {
+    clear();
+    groupIntent.current = null;
+    setTestDest(null);
+    suggest(null);
+    select(k);
+    setGroup(slots[k]?.trial?.group || false);
+    setKeyword(slots[k]?.trial?.keyword || false);
+    setExternal(slots[k]?.trial?.external || false);
+  }
+  function acceptSlots(next: Slots) {
+    setSlots(next);
+    if (i >= next.length || (slots[i] && !next[i])) {
+      const k = i >= next.length ? 0 : i;
+      select(k);
+      setGroup(!!next[k]?.trial?.group);
+      setKeyword(!!next[k]?.trial?.keyword);
+      setExternal(!!next[k]?.trial?.external);
+      setTestDest(null);
+    } else if (testDest != null && !next[testDest]) setTestDest(null);
+  }
+  async function run(q: Action, msg: string) {
+    if (lock.current) return;
+    lock.current = true;
+    clear();
+    setBusy(q.op);
+    try {
+      const next = await invoke<Slots>("operate", { input: q });
+      if (q.op === "disconnect" || q.op === "connect") drafts.current = {};
+      acceptSlots(next);
+      void ctl.refresh();
+      if (q.op === "connect" || q.op === "disconnect")
+        setPrepared((prev) => prev.map((v, k) => (q.index === k ? null : v)));
+      if (msg) setNote(msg);
+      if (q.op === "challenge" || q.op === "connect" || q.op === "confirm")
+        requestAnimationFrame(() => {
+          const card = document.getElementById("account-" + q.index);
+          if (q.op === "challenge")
+            card?.querySelector<HTMLInputElement>('[name="pin"]')?.focus();
+          else card?.scrollIntoView({ block: "nearest" });
+        });
+    } catch (e) {
+      setError(String(e));
+      void ctl.refresh();
+      try {
+        acceptSlots(
+          await invoke<Slots>("operate", {
+            input: { op: "status", index: 0 },
+          }),
+        );
+      } catch {
+        /* Keep current view if the backend is busy. */
+      }
+    } finally {
+      setBusy("");
+      lock.current = false;
+    }
+  }
+  useEffect(() => {
+    if (native)
+      void invoke<(string | null)[]>("prepared_apps")
+        .then((pair) => {
+          if (
+            Array.isArray(pair) &&
+            pair.length === 2 &&
+            pair.every((x) => x === null || typeof x === "string")
+          )
+            setPrepared(pair);
+        })
+        .then(() => run({ op: "status", index: 0 }, ""))
+        .catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    if (connecting !== null || modal) {
+      if (!dialog.current?.open) dialog.current?.showModal();
+    } else dialog.current?.close();
+  }, [connecting, modal]);
+  useEffect(() => {
+    if (!native) return;
+    function navigate(event: Event) {
+      const [page, k, failed] = (
+        event as CustomEvent<[number, number, boolean]>
+      ).detail;
+      if (
+        busy ||
+        modal ||
+        connecting !== null ||
+        ctl.working ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      if (page === 3) direction(k);
+      change(page);
+      if (failed)
+        setError("快捷操作未完成，请检查登录启动、账号验证和保存状态。");
+      void ctl.refresh();
+    }
+    window.addEventListener("bridge:navigate", navigate);
+    return () => window.removeEventListener("bridge:navigate", navigate);
+  });
+  useEffect(() => {
+    if (ctl.panel.protected) {
+      close();
+      clear();
+    }
+  }, [ctl.panel.protected]);
+  function close() {
+    connect(null);
+    setModal(null);
+  }
+  function copy(text: string) {
+    if (!navigator.clipboard) {
+      setError("请选中文字后手动复制。");
+      return;
+    }
+    clear();
+    navigator.clipboard
+      .writeText(text)
+      .then(() => setNote("已复制到剪贴板。"))
+      .catch(() => setError("请选中文字后手动复制。"));
+  }
+  function confirm(title: string, body: string, label: string, go: () => void) {
+    setModal({ title, body, label, go });
+  }
+  function preflight(k: number) {
+    const x = slots[k];
+    if (!x?.confirmed || !x.verified) return;
+    confirm(
+      "检查接收账号 " + letter(k) + " 的机器人？",
+      "查询发送权限，通过后只向 " + (ctl.panel.aliases[k] || x.name) +
+        "（尾号 " + x.suffix + "）本人私发一张测试卡。卡片不含聊天内容，不会开启转发或改变验证码周期。",
+      "发送一张测试卡",
+      () => run({ op: "preflight", index: k }, "飞书已受理测试卡，15 分钟内可开启新规则。"),
+    );
+  }
+  function challenge(k: number) {
+    confirm(
+      "核对接收账号 " + letter(k),
+      "检查机器人发送权限后，私发一条 6 位测试码给 " +
+        (ctl.panel.aliases[k] || slots[k]?.name) +
+        "（尾号 " +
+        slots[k]?.suffix +
+        "）。不读取或转发聊天内容。",
+      "发送测试码",
+      () =>
+        run(
+          { op: "challenge", index: k },
+          "已请求发送，请到对应飞书账号查看。",
+        ),
+    );
+  }
+  function relay() {
+    if (!trial || !res || !to) return;
+    confirm(
+      "确认发送一条测试提醒",
+      [
+        letter(i) + " → " + letter(target) + "　" + to.name + " · " + to.suffix,
+        "Lark Bridge 联调 · 账号 " + letter(i),
+        "匹配 " +
+          (res.at + res.dm) +
+          " 条" +
+          (trial.group ? "群内 @我" : "私聊") +
+          "测试消息。",
+        "只发送以上计数，不含聊天正文。",
+      ].join("\n"),
+      "确认发送",
+      () =>
+        run(
+          { op: "relay", index: i, target, marker: trial.marker },
+          "目标机器人已受理，请在接收账号核对。",
+        ),
+    );
+  }
+  function auth(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (connecting === null) return;
+    const form = new FormData(e.currentTarget);
+    e.currentTarget.reset();
+    close();
+    void run(
+      {
+        op: "connect",
+        index: connecting,
+        app: String(form.get("app")),
+        secret: String(form.get("secret")),
+      },
+      "已返回登录身份，请先核对姓名和标识。",
+    );
+  }
+  const navItem = (k: number) => {
+    const I = icons[k];
+    return (
+      <button
+        key={k}
+        disabled={!!busy}
+        aria-current={page === k ? "page" : undefined}
+        className={page === k ? "active" : ""}
+        onClick={() => change(k)}
+      >
+        <I />
+        {labels[k]}
+      </button>
+    );
+  };
+  return (
+    <div className="window">
+      <aside>
+        <div className="brand">
+          <img className="logo" src="/lark-bridge.svg" alt="" />
+          Lark Bridge
+        </div>
+        <nav aria-label="主导航">
+          {[0, 3, 5].map(navItem)}
+          <button
+            className={
+              "toolsToggle " +
+              (!expanded && tools.includes(page) ? "active" : "")
+            }
+            aria-expanded={expanded}
+            aria-controls="moreTools"
+            onClick={() => expand(!expanded)}
+          >
+            <IconListDetails />
+            更多工具
+            <IconChevronDown />
+          </button>
+          <div id="moreTools" hidden={!expanded}>
+            {tools.map(navItem)}
+          </div>
+        </nav>
+        <div className="foot">
+          {started && (
+            <button
+              className="stopAll"
+              disabled={ctl.working || !!busy}
+              onClick={() =>
+                confirm(
+                  "关闭全部转发方向？",
+                  "所有已开启和已暂停的方向都会关闭。之后需逐个重新开启。只想暂时安静一下，可在运行概览选择「暂停转发」。",
+                  "全部关闭",
+                  () => ctl.edit("pause"),
+                )
+              }
+            >
+              停止全部转发
+            </button>
+          )}
+          <nav aria-label="设置与帮助">{[4, 10].map(navItem)}</nav>
+          <div className="version">
+            <IconDeviceDesktop />
+              桌面版 · 0.9.6
+          </div>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <h1 tabIndex={-1}>{labels[page]}</h1>
+            <p>{descriptions[page]}</p>
+          </div>
+          <div className="headerTools">
+            {page !== 10 && !ctl.panel.protected && (
+              <PageGuide key={page} page={page} />
+            )}
+            <span
+              role="status"
+              className={
+                "mode " + (needsAttention ? "amber" : running ? "" : "idle")
+              }
+            >
+              <i />
+              {needsAttention
+                ? "需要关注"
+                : running
+                  ? "转发中"
+                  : ctl.panel.paused.some(Boolean)
+                    ? "已暂停"
+                    : "转发已关闭"}
+            </span>
+          </div>
+        </header>
+        <div ref={notice}>
+          {(ctl.problem || ctl.panel.error) && (
+            <div className="banner bad" role="alert">
+              {ctl.problem || ctl.panel.error}
+              {ctl.panel.error && page !== 4 && <button className="link" onClick={()=>change(4)}>处理本机连接</button>}
+            </div>
+          )}
+          {busy && (
+            <div role="status" className="banner progressNotice">
+              <IconLoader2 className="spin" />
+              {busy === "connect" || busy === "calendar" || busy === "reauth"
+                ? "请在系统浏览器完成飞书授权，5 分钟内有效。"
+                : "正在处理，请稍候…"}
+              {(busy === "connect" ||
+                busy === "calendar" ||
+                busy === "reauth") && (
+                <button onClick={() => invoke("cancel_login")}>取消授权</button>
+              )}
+            </div>
+          )}
+          {!ctl.panel.protected && (error || note) && (
+            <div
+              role={error ? "alert" : "status"}
+              className={"banner " + (error ? "bad" : "success feedback")}
+            >
+              {error ? <IconAlertCircle /> : <IconCircleCheck />}
+              {error || note}
+              <button aria-label="关闭提示" onClick={clear}>
+                <IconX />
+              </button>
+            </div>
+          )}
+        </div>
+        {ctl.panel.protected && (
+          <div className="banner row">
+            共享屏幕保护中 · 新提醒仅计数和时间
+            <button
+              className="outline"
+              onClick={() => ctl.edit("shield", 0, undefined, undefined, 0)}
+            >
+              解除保护
+            </button>
+          </div>
+        )}
+        <fieldset disabled={!!busy}>
+          {!ctl.panel.protected && (
+            <>
+              {page >= 7 && (
+                <Workspace
+                  key={page === 7 ? JSON.stringify(slots.map(s =>
+                    s?.confirmed ? [s.tenant, s.suffix, s.name] : null)) : page}
+                  page={page}
+                  choose={direction}
+                  slots={slots}
+                  ask={confirm}
+                  go={change}
+                  control={ctl}
+                  copy={copy}
+                />
+              )}
+              {needsAccounts && (page === 3 || page === 5) && (
+                <section className="firstEmpty">
+                  <img src="/lark-bridge.svg" alt="" width={66} />
+                  <h2>先连接两个飞书账号</h2>
+                  <p>确认消息来源和接收方后，就能开启私聊提醒。</p>
+                  <button className="primary" onClick={() => change(0)}>
+                    去连接账号 <IconArrowRight />
+                  </button>
+                </section>
+              )}
+              {page === 5 && !needsAccounts && (
+                <Home
+                  control={ctl}
+                  slots={slots}
+                  ask={confirm}
+                  go={change}
+                  choose={direction}
+                  account={jumpToAccount}
+                />
+              )}
+              {page === 6 && (
+                <Activity
+                  control={ctl}
+                  slots={slots}
+                  ask={confirm}
+                  go={change}
+                  copy={copy}
+                />
+              )}
+              {page === 1 && <LocalCheck native={native} />}
+              {page === 3 && !needsAccounts && (
+                <Automation
+                  key={i}
+                  i={i}
+                  preflight={preflight}
+                  drafts={drafts.current}
+                  testGroup={(outside) => {
+                    groupIntent.current = outside;
+                    setGroup(true);
+                    setExternal(outside);
+                    change(1);
+                  }}
+                  suggestion={suggestion}
+                  select={direction}
+                  account={jumpToAccount}
+                  control={ctl}
+                  slots={slots}
+                  ask={confirm}
+                  go={change}
+                />
+              )}
+              {page === 4 && (
+                <Settings
+                  restored={async () => { await run({ op:"status", index:0 }, "已读取本机连接。"); change(5); }}
+                  control={ctl}
+                  slots={slots}
+                  ask={confirm}
+                  go={change}
+                />
+              )}
+              {page === 0 && (
+                <Accounts
+                  chosen={chosen}
+                  setChosen={setChosen}
+                  slots={slots}
+                  control={ctl}
+                  ask={confirm}
+                  go={change}
+                  prepared={prepared}
+                  scopes={scopes}
+                  run={run}
+                  connect={connect}
+                  preflight={preflight}
+                  verify={challenge}
+                  add={() => {
+                    const next = slots.length;
+                    setSlots([...slots, null]);
+                    jumpToAccount(next);
+                  }}
+                  customize={(source, target) => {
+                    direction(source);
+                    suggest(target);
+                    change(3);
+                  }}
+                />
+              )}
+              {page === 1 && (
+                <>
+                  <div className="directions">
+                    {slots.map((_, k) => (
+                      <button
+                        key={k}
+                        aria-pressed={i === k}
+                        onClick={() => direction(k)}
+                      >
+                        <Badge i={k} />
+                        {ctl.panel.aliases[k] || "账号 " + letter(k)} <IconArrowRight />
+                        <Badge i={k === i ? target : k === 0 ? 1 : 0} />
+                        {ctl.panel.aliases[k === i ? target : k === 0 ? 1 : 0] || "账号 " + letter(k === i ? target : k === 0 ? 1 : 0)}
+                      </button>
+                    ))}
+                  </div>
+                  {slots.length > 2 && (
+                    <label>
+                      测试接收方
+                      <select
+                        value={target}
+                        onChange={(e) => setTestDest(Number(e.target.value))}
+                      >
+                        {slots.map(
+                          (x, k) =>
+                            k !== i && (
+                              <option key={k} value={k}>
+                                {letter(k)} · {ctl.panel.aliases[k] || x?.name}
+                              </option>
+                            ),
+                        )}
+                      </select>
+                    </label>
+                  )}
+                  {!from?.confirmed ? (
+                    <div className="empty">
+                      <IconUsers />
+                      <h2>先连接来源账号 {letter(i)}</h2>
+                      <p>只读检查只需一个已确认身份。</p>
+                      <button className="outline" onClick={() => change(0)}>
+                        管理连接
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="row section-heading">
+                        <h2>1　准备测试消息</h2>
+                        <button
+                          className="outline"
+                          onClick={() => {
+                            setGroup(groupIntent.current !== null);
+                            setKeyword(false);
+                            setExternal(groupIntent.current === true);
+                            void run({ op: "start", index: i }, "");
+                          }}
+                        >
+                          {trial ? "重新生成" : "生成测试短语"}
+                        </button>
+                      </div>
+                      {trial ? (
+                        <>
+                          <div className="phrase row">
+                            <code>{trial.marker}</code>
+                            <button onClick={() => copy(trial.marker)}>
+                              <IconCopy />
+                              复制
+                            </button>
+                            <small>
+                              从{" "}
+                              {new Date(trial.since).toLocaleTimeString(
+                                "zh-CN",
+                                {
+                                  hour12: false,
+                                },
+                              )}{" "}
+                              起 15 分钟有效
+                            </small>
+                          </div>
+                          <p className="info">
+                            请让来源或接收企业的另一位用户私聊发来短语。测群时，请在目标群直接 @你，空一格再发一次短语。外部群或外部成员需勾选下方外部范围，只匹配新发的纯文本。
+                          </p>
+                          <hr />
+                          <h2>2　从账号 {letter(i)} 读取测试结果</h2>
+                          <div className="row filters">
+                            <select
+                              aria-label="会话类型"
+                              value={group ? "group" : "dm"}
+                              onChange={(e) => {
+                                const nextGroup = e.target.value === "group";
+                                setGroup(nextGroup);
+                                if (!nextGroup) setExternal(false);
+                              }}
+                            >
+                              <option value="dm">真人私聊</option>
+                              <option value="group">群内直接 @我</option>
+                            </select>
+                            <select
+                              aria-label="搜索方式"
+                              value={keyword ? "yes" : "no"}
+                              onChange={(e) =>
+                                setKeyword(e.target.value === "yes")
+                              }
+                            >
+                              <option value="no">仅按时间搜索</option>
+                              <option value="yes">按测试短语搜索</option>
+                            </select>
+                            {group && (
+                              <label className="source inlineOption">
+                                <input
+                                  type="checkbox"
+                                  checked={external}
+                                  onChange={(e) => setExternal(e.target.checked)}
+                                />
+                                包含外部群 / 外部成员
+                              </label>
+                            )}
+                            <button
+                              className="primary"
+                              disabled={trial.sent}
+                              onClick={() =>
+                                run(
+                                  { op: "probe", index: i, target, group, keyword, external },
+                                  "",
+                                )
+                              }
+                            >
+                              只读检查
+                            </button>
+                          </div>
+                          <small>
+                            本机最多核对 20
+                            条候选详情。时间搜索用于验证新消息发现能力，短语搜索用于对照。
+                          </small>
+                          {res &&
+                            trial.group === group &&
+                            trial.keyword === keyword &&
+                            !!trial.external === external && (
+                              <>
+                                <div className="result">
+                                  <IconMessage2 />
+                                  <div>
+                                    <h3>
+                                      检查 {res.checked} 条　·　匹配{" "}
+                                      {res.at + res.dm} 条
+                                      {res.partial ? "　·　结果不完整" : ""}
+                                    </h3>
+                                    <p>
+                                      {res.partial
+                                        ? "请缩短测试时间或改用短语搜索。"
+                                        : res.at + res.dm
+                                          ? "本次测试仅发送条数，不转发原文。"
+                                          : "尚未匹配。可等待索引更新或改用另一搜索方式。"}
+                                    </p>
+                                  </div>
+                                </div>
+                                {group && res.at === 1 && !res.partial && (
+                                  <button
+                                    className="link"
+                                    onClick={() => change(3)}
+                                  >
+                                    前往自动转发，确认账号 {letter(i)} 的{external ? "外部群" : "群"}范围
+                                  </button>
+                                )}
+                                <div className="row">
+                                  <div className="grow">
+                                    <h2>
+                                      3　由账号 {letter(target)}{" "}
+                                      的机器人私发给本人
+                                    </h2>
+                                    <p>
+                                      {to?.verified
+                                        ? "只发送测试条数，不发送消息原文。"
+                                        : "需要先确认目标身份并验证机器人。"}
+                                    </p>
+                                  </div>
+                                  {to?.verified ? (
+                                    <button
+                                      className="primary"
+                                      disabled={
+                                        res.partial ||
+                                        (!res.at && !res.dm) ||
+                                        trial.sent
+                                      }
+                                      onClick={relay}
+                                    >
+                                      <IconSend />
+                                      {trial.uncertain
+                                        ? "请核对接收端"
+                                        : trial.sent
+                                          ? "已完成"
+                                          : "预览提醒"}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      className="outline"
+                                      onClick={() =>
+                                        jumpToAccount(target, "verify")
+                                      }
+                                    >
+                                      验证账号
+                                    </button>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                        </>
+                      ) : (
+                        <p className="info">
+                          生成短语后再请同事发送。仅检查测试时间窗内的候选消息。
+                        </p>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              {page === 2 && (
+                <>
+                  <div className="setupSteps">
+                    <h2>1　创建自建应用</h2>
+                    <p>在所属企业启用机器人，将自己加入应用可用范围。</p>
+                    <button
+                      className="outline"
+                      onClick={() =>
+                        invoke("setup").catch((e) => setError(String(e)))
+                      }
+                    >
+                      打开飞书开发者后台 <IconArrowUpRight />
+                    </button>
+                    <div className="step">
+                      <h2>2　登记授权回调地址</h2>
+                      <p>复制到飞书应用的「安全设置」中。</p>
+                      <Copy text={redirect} copy={copy} />
+                    </div>
+                    <div className="step">
+                      <Setup scopes={scopes} copy={copy} />
+                    </div>
+                  </div>
+                  <div className="row">
+                    <small className="grow">
+                      密钥只在桌面应用内填写，不要发到聊天中。
+                    </small>
+                    <button className="primary" onClick={() => change(0)}>
+                      返回账号连接 <IconArrowRight />
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {ctl.panel.protected && (
+            <div className="panel6">
+              <h2>已隐藏本机内容</h2>
+              <p>仅影响消息桥的新提醒。已投递内容和其他应用仍可能显示。</p>
+              {ctl.panel.rules.slice(0, slots.length).map((r, k) => (
+                <p key={k}>
+                  账号 {letter(k)}　已计入 {ctl.panel.stats[k].messages} 条
+                </p>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      </main>
+      <dialog ref={dialog} aria-labelledby="dialogTitle" onCancel={close}>
+        {connecting !== null ? (
+          <form onSubmit={auth} autoComplete="off">
+            <h2 id="dialogTitle">连接账号 {letter(connecting)}</h2>
+            <p>
+              在所属企业的飞书开放平台打开自建应用，从「凭证与基础信息」复制下列两项。授权时请核对浏览器中的企业和身份。
+            </p>
+            <label>
+              App ID
+              <input
+                autoFocus
+                name="app"
+                autoComplete="off"
+                required
+                placeholder="cli_…"
+                maxLength={128}
+              />
+            </label>
+            <label>
+              App Secret
+              <input
+                type="password"
+                name="secret"
+                autoComplete="new-password"
+                required
+                placeholder="确认身份后存入本机系统凭据库"
+                maxLength={512}
+              />
+            </label>
+            <div className="row safety">
+              <IconShieldCheck />
+              仅向飞书官方授权与令牌接口提交。
+            </div>
+            <footer>
+              <button type="button" onClick={close}>
+                取消
+              </button>
+              <button className="primary">
+                打开浏览器授权
+                <IconArrowUpRight />
+              </button>
+            </footer>
+          </form>
+        ) : (
+          modal && (
+            <>
+              <h2 id="dialogTitle">{modal.title}</h2>
+              <p>{modal.body}</p>
+              <footer>
+                <button autoFocus onClick={close}>
+                  取消
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    close();
+                    modal.go();
+                  }}
+                >
+                  {modal.label}
+                </button>
+              </footer>
+            </>
+          )
+        )}
+      </dialog>
+    </div>
+  );
+}
+function Copy({ text, copy }: { text: string; copy: (s: string) => void }) {
+  return (
+    <div className="code row">
+      <code>{text}</code>
+      <button aria-label="复制授权回调地址" onClick={() => copy(text)}>
+        <IconCopy />
+      </button>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  native ? <App /> : <main>请打开 Lark Bridge 桌面应用。</main>,
+);
