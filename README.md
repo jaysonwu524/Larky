@@ -8,7 +8,7 @@
 
 ## 安装与使用
 
-当前为 0.9.9 内测版。在 [Actions](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) 中选择最新的 main 构建，登录 GitHub 后在 Artifacts 按系统下载 macOS-arm64 或 Windows-x64。两个平台都成功时，可直接下载 Larky 合集，包含安装包、使用说明书和 SHA256SUMS.txt。
+当前为 0.9.10 内测版。在 [Actions](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) 中选择最新的 main 构建，登录 GitHub 后在 Artifacts 按系统下载 macOS-arm64 或 Windows-x64。两个平台都成功时，可直接下载 Larky 合集，包含安装包、使用说明书和 SHA256SUMS.txt。
 
 | 平台 | 安装方式 |
 | --- | --- |

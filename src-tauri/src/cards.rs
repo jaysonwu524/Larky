@@ -56,7 +56,7 @@ pub fn message(text: &str) -> Value {
         footer,
     )
 }
-pub fn notification(text: &str, idx: usize) -> Value {
+pub fn notification(text: &str, idx: usize, mode: super::monitor::Mode) -> Value {
     let mut card = message(text);
     let palette = [
         "turquoise",
@@ -75,9 +75,13 @@ pub fn notification(text: &str, idx: usize) -> Value {
     }
     let now = chrono::Local::now().format("%m/%d %H:%M").to_string();
     if let Some(footer) = card["elements"].as_array_mut().and_then(|v| v.last_mut()) {
-        let old = footer["elements"][0]["content"]
-            .as_str()
-            .unwrap_or_default();
+        let old = if mode == super::monitor::Mode::Preview && text.lines().nth(2).is_some() {
+            "Larky  ·  消息预览"
+        } else {
+            footer["elements"][0]["content"]
+                .as_str()
+                .unwrap_or_default()
+        };
         footer["elements"][0]["content"] = json!(format!("{old}  ·  {now} 发送"));
     }
     card

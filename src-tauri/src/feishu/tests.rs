@@ -485,6 +485,58 @@ fn reverse_preview_targets_a_and_masks_sensitive_text() {
     }
 }
 #[test]
+fn preview_uses_only_the_latest_text_in_the_same_batch_and_labels_media_only() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Preview);
+    let stop = AtomicBool::new(false);
+    let mut rows = vec![];
+    let now = Utc::now().timestamp_millis() - 3000;
+    for (i, (id, text)) in [
+        ("om_old", "较早的文字"),
+        ("om_new", "请核对清单"),
+        ("om_img", "private-image"),
+        ("om_file", "private-file"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut row = detail(id, text);
+        let m = &mut row["data"]["items"][0];
+        m["create_time"] = json!((now + i as i64).to_string());
+        if i >= 2 {
+            m["msg_type"] = json!(if i == 2 { "image" } else { "file" });
+            m["body"]["content"] = json!(json!({"file_key":text}).to_string());
+        }
+        rows.push(row);
+    }
+    let file = rows.pop().unwrap();
+    let mut res = vec![hits(false, &["om_old", "om_new", "om_img"])];
+    res.extend(rows.clone());
+    res.extend(rows);
+    res.extend([
+        bot(),
+        ack(),
+        hits(false, &["om_file"]),
+        file.clone(),
+        file,
+        bot(),
+        ack(),
+    ]);
+    let (api, h) = server(res);
+    b.tick(&api, 0, &stop);
+    b.routes[0].force_due();
+    b.tick(&api, 0, &stop);
+    let req = h.join().unwrap();
+    let first = &req[8].2;
+    assert!(
+        first.contains("3 条新私聊") && first.contains("请核对清单") && first.contains("消息预览")
+    );
+    assert!(!first.contains("较早的文字") && !first.contains("private-image"));
+    let second = &req[13].2;
+    assert!(second.contains("本次没有可预览的文字") && second.contains("消息预览"));
+    assert!(!second.contains("核对清单") && !second.contains("private-file"));
+}
+#[test]
 fn approved_group_only_direct_mention_no_bot_no_recall() {
     let mut b = bound();
     assert!(b
@@ -1044,7 +1096,11 @@ fn meeting_shields_urgent_then_rechecks_three_without_text() {
     assert_eq!(b.routes[0].stats.messages, 4);
     assert_eq!(b.routes[0].stats.sent, 2);
     let rec = h.join().unwrap();
-    assert!(rec[10].2.contains("重点") && !rec[10].2.contains("private"));
+    assert!(
+        rec[10].2.contains("重点")
+            && rec[10].2.contains("仅计数")
+            && !rec[10].2.contains("private")
+    );
     assert!(rec[15].2.contains("3 条私聊") && !rec[15].2.contains("private"));
 }
 #[test]

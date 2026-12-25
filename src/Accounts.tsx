@@ -10,9 +10,10 @@ import { useState } from "react";
 import { letter, type Action } from "./model";
 import { Alias } from "./Home";
 import { AccountPermissions } from "./Workspace";
-import { BotStatus, confirmForwarding, type Props, type Rule } from "./Automation";
+import { BotStatus, confirmForwarding, options, type Props, type Rule } from "./Automation";
 
 type AccountProps = Props & {
+  drafts: Record<number, Rule>;
   chosen: number | null;
   setChosen: (k: number) => void;
   prepared: (string | null)[];
@@ -30,6 +31,7 @@ export function Accounts({
   ask,
   go,
   chosen,
+  drafts,
   setChosen,
   prepared,
   scopes,
@@ -46,7 +48,7 @@ export function Accounts({
     !p.rules.some((r) => r.enabled) &&
     !p.paused.some(Boolean) &&
     p.work == null;
-  const configured = p.rules.map(r => !!(r.dm || r.group || r.calendar));
+  const configured = p.rules.map((r,k) => !!(drafts[k] || r.dm || r.group || r.calendar));
   const target = chosen ?? (configured[1] && !configured[0] ? 0 : 1);
   const source = 1 - target;
   const order = simple ? [source, target] : slots.map((_, k) => k);
@@ -61,6 +63,7 @@ export function Accounts({
   const review = reviewSource === source;
   const [oneDay, setOneDay] = useState(false);
   const route = letter(source) + " → " + letter(target);
+  const draft = drafts[source];
   const previous = p.rules[source];
   const custom =
     (previous.target != null && previous.target !== target) ||
@@ -75,6 +78,10 @@ export function Accounts({
   const canAdd = slots.length < 10 && slots.every((x) => x?.confirmed);
   function start() {
     if (!simple || !ready || working || p.error) return;
+    if (draft) {
+      customize(source, target);
+      return;
+    }
     if (custom) {
       confirmForwarding({control, slots, ask}, source, previous, () => go(5));
       return;
@@ -162,11 +169,13 @@ export function Accounts({
           <div className="grow">
             <h2>{display(source)} → {display(target)}</h2>
             <p>
-              {custom
+              {draft
+                ? (draft.dm || draft.group ? options[draft.mode][0] : "提醒规则") + " · 草稿尚未生效，请核对后开启。"
+                : custom
                 ? "沿用已保存的规则，开启前可核对范围和接收人。"
                 : "每 30 秒只提醒新私聊条数，不发送姓名和正文。"}
             </p>
-            {!custom && <details className="quickOptions">
+            {!draft && !custom && <details className="quickOptions">
               <summary>更多选项</summary>
               <label className="source">
                 <input type="checkbox" checked={review} disabled={working}
@@ -184,7 +193,7 @@ export function Accounts({
           <button className="link" onClick={() => customize(source, target)}>自定义提醒</button>
           {p.error ? <button className="outline" onClick={() => go(4)}>处理保存错误</button> : (
             <button className="primary" disabled={working} onClick={start}>
-              开启 {route} 提醒
+              {draft ? "核对并开启" : "开启"} {route} 提醒
               <IconArrowRight />
             </button>
           )}

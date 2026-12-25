@@ -11,9 +11,9 @@ import {
   IconDownload,
   IconFlask,
 } from "@tabler/icons-react";
-import type { Props } from "./Automation";
+import type { Props, Rule } from "./Automation";
 import { letter } from "./model";
-import { can, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
+import { can, primary, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
 import { WorkBar } from "./Workspace";
 const time = (n: number | null) =>
   n ? new Date(n).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
@@ -63,8 +63,9 @@ export function Home({
   ask,
   go,
   choose,
+  drafts,
   account,
-}: Props & { choose: (i: number) => void; account: (i: number, purpose?: "calendar") => void }) {
+}: Props & { drafts: Record<number, Rule>; choose: (i: number) => void; account: (i: number, purpose?: "calendar") => void }) {
   const { panel: p, working, edit } = control;
   const active = p.rules.some((r) => r.enabled);
   const paused = p.paused.some(Boolean);
@@ -155,9 +156,11 @@ export function Home({
           </button>
         )}
       </div>}
-      {p.rules.slice(0, slots.length).map((r, i) => {
+      {p.rules.slice(0, slots.length).map((saved, i) => {
+        const pending = !saved.enabled && !p.paused[i] && drafts[i];
+        const r = pending || saved;
         const s = p.stats[i];
-        const j = dest(i, p);
+        const j = pending ? primary(i,r) : dest(i, p);
         const offline = slots.findIndex((x,k) => (k === i || can(i,r,k)) && (!x?.confirmed || !x.renewable));
         const configure = () => { choose(i); go(3); };
         const route = letter(i) + " → " + letter(j);
@@ -188,7 +191,7 @@ export function Home({
                   "state " + (s.warning ? "warn" : r.enabled ? "good" : "")
                 }
               >
-                {status}
+                {pending ? "草稿待确认" : status}
               </span>
               <div className="grow" />
               {(r.enabled || p.paused[i]) && (
@@ -203,6 +206,10 @@ export function Home({
                 }>关闭 {route}</button>
               ) : p.error ? (
                 <button className="outline" onClick={() => go(4)}>处理保存错误</button>
+              ) : pending ? (
+                <button className="primary" disabled={working} onClick={configure}>
+                  核对并开启 {route}
+                </button>
               ) : offline >= 0 ? (
                 <button className="outline" onClick={() => account(offline)}>连接账号 {letter(offline)}</button>
               ) : p.work != null ? (
@@ -219,6 +226,7 @@ export function Home({
               )}
             </div>
             <div className="row laneScope"><p className="grow">
+              {pending && "尚未生效 · "}
               {r.dm || r.group || r.calendar
                 ? [
                     r.dm ? "真人私聊" : "",
@@ -362,7 +370,7 @@ export function Activity({
   const report = () =>
     copy(
       [
-        "Larky 0.9.9 · 本机诊断",
+        "Larky 0.9.10 · 本机诊断",
         "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态",
         ...rows.map((e) =>
           [

@@ -414,8 +414,10 @@ fn render(idx: usize, alias: &str, group: bool, mode: Mode, items: &[Item]) -> S
             }
         }
         Mode::Preview => {
-            if let Some(text) = items.last().and_then(|m| m.snippet.as_ref()) {
-                out += &format!("\n{text}")
+            // Only inspect messages revalidated for this delivery and conversation.
+            match items.iter().rev().find_map(|m| m.snippet.as_deref()) {
+                Some(text) => out += &format!("\n{text}"),
+                None => out.push_str("\n本次没有可预览的文字，请在飞书中查看。"),
             }
         }
         Mode::Digest => {
@@ -1239,6 +1241,10 @@ impl Route {
             }
             confirmed.sort_by_key(|x| x.at);
             active(stop)?;
+            let mut delivery_rule = self.rule;
+            if self.focus.protected {
+                delivery_rule.mode = Mode::Count;
+            }
             let mut text = render(
                 idx,
                 if self.focus.protected {
@@ -1247,11 +1253,7 @@ impl Route {
                     &self.alias
                 },
                 group,
-                if self.focus.protected {
-                    Mode::Count
-                } else {
-                    self.rule.mode
-                },
+                delivery_rule.mode,
                 &confirmed,
             );
             if group && self.filter(&room).broad() {
@@ -1268,7 +1270,7 @@ impl Route {
             if self.rule.muted(Utc::now().timestamp_millis()) {
                 return Ok(true);
             }
-            if let Err(e) = api.deliver(dst, &text, stop, self.rule, idx) {
+            if let Err(e) = api.deliver(dst, &text, stop, delivery_rule, idx) {
                 if feishu::not_submitted(&e) {
                     return Err(e);
                 }
@@ -1434,9 +1436,12 @@ impl Source for Api {
         rule: Rule,
         idx: usize,
     ) -> Result<()> {
-        self.send_card(a, cards::notification(text, idx), &feishu::uuid(), || {
-            active(stop).is_ok() && !rule.muted(Utc::now().timestamp_millis())
-        })
+        self.send_card(
+            a,
+            cards::notification(text, idx, rule.mode),
+            &feishu::uuid(),
+            || active(stop).is_ok() && !rule.muted(Utc::now().timestamp_millis()),
+        )
     }
 }
 

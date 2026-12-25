@@ -167,9 +167,9 @@ export const dest = (i: number, p: Panel) =>
 
 const time = (n: number | null) =>
   n ? new Date(n).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
-const options: Record<Mode, [string, string]> = {
+export const options: Record<Mode, [string, string]> = {
   count: ["仅提醒", "只显示来源、类型、条数"],
-  preview: ["消息预览", "最新一条，最多 80 字"],
+  preview: ["消息预览", "同一会话本批最新的可预览文字，最多 80 字"],
   summary: ["重点摘要", "本机提取待办和时间等重点原句"],
   digest: ["合并简报", "首条与最近两条，各 48 字"],
 };
@@ -647,6 +647,7 @@ export function Automation({
             ? "请确认额外接收账号 " + id(invalidExtra) + "，或取消勾选。"
             : "";
   const {mode, clock, when} = describeRule(r);
+  const pendingRule = !active && !!drafts[i];
   const example =
     "Larky · 账号 " +
     id(i) +
@@ -700,7 +701,9 @@ export function Automation({
             ? paused
               ? "已暂停，关闭此方向后可修改。"
               : "关闭后可编辑。已提交给飞书的提醒无法撤回。"
-            : reason || invalidScope || "只提醒开启后的新消息。可在下方修改规则。"}
+            : reason || invalidScope || (pendingRule
+              ? (chat ? mode[0] : "日历提醒") + " · 草稿尚未生效，确认开启后只提醒新消息。"
+              : "只提醒开启后的新消息。可在下方修改规则。")}
         </p>
         {!active && p.error ? (
           <button className="outline" onClick={() => go(4)}>处理保存错误</button>
@@ -811,12 +814,12 @@ export function Automation({
         <strong>快速设置</strong>
         {["仅私聊", "私聊和日历", "外部群提醒", "恢复推荐设置"].map((label,k) =>
           <button key={label} disabled={working} onClick={()=>{
-            setDraft({ ...r, dm:k!==2, group:k===2, external:k===2, mode:"count",
+            setDraft({ ...r, dm:k!==2, group:k===2, external:k===2, mode:k===3 ? "count" : r.mode,
               calendar:k===1 ? { minutes:10, titles:false, morning:null, tentative:false } : null,
               days:k===3?127:r.days,verify:false, separate:false, interval:k===3 ? 30 : r.interval, quiet:k===3 ? null : r.quiet });
             showCard(k===1 ? "event" : "chat");
           }}>{label}</button>)}
-        <small>仅修改草稿，默认不发正文。确认开启后生效。</small>
+        <small>切换范围保留消息模式。「恢复推荐设置」会改为仅提醒。</small>
       </div>}
       <div className="routegrid">
         <section>
@@ -1024,6 +1027,7 @@ export function Automation({
                 </select>
               </label>
               <small>{mode[1]}</small>
+              {pendingRule && <small className="warn" role="status">尚未生效，请点击「开启 {id(i)} → {id(j)}」并确认。</small>}
             </>
           )}
         </section>
@@ -1044,7 +1048,7 @@ export function Automation({
             alias={p.aliases[i]}
             example={example}
             dm={r.dm}
-            count={r.mode === "count"}
+            mode={r.mode}
           />
           {chat && (
             <small>
@@ -1210,7 +1214,7 @@ function CardPreview({
   alias,
   example,
   dm,
-  count,
+  mode,
 }: {
   broad:boolean;
   group:boolean;
@@ -1222,7 +1226,7 @@ function CardPreview({
   alias: string;
   example: string;
   dm: boolean;
-  count: boolean;
+  mode: Mode;
 }) {
   const tabs = [
     ...(chat && dm ? [["chat", "私聊"]] : []),
@@ -1285,7 +1289,7 @@ function CardPreview({
         ))}
         <small>
           Larky　·　
-          {isChat ? (count ? "仅计数" : "本机摘录")+" · 12/24 09:41 发送" : "本机时间 UTC+08:00"}
+          {isChat ? (mode === "count" ? "仅计数" : mode === "preview" ? "消息预览" : "本机摘录")+" · 12/24 09:41 发送" : "本机时间 UTC+08:00"}
         </small>
       </article>
     </>

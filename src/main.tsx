@@ -419,7 +419,7 @@ function App() {
           <nav aria-label="设置与帮助">{[4, 10].map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.9"}
+            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.10"}
           </div>
         </div>
       </aside>
@@ -525,6 +525,7 @@ function App() {
               )}
               {page === 5 && !needsAccounts && (
                 <Home
+                  drafts={drafts.current}
                   control={ctl}
                   slots={slots}
                   ask={confirm}
@@ -575,6 +576,7 @@ function App() {
               )}
               {page === 0 && (
                 <Accounts
+                  drafts={drafts.current}
                   chosen={chosen}
                   setChosen={setChosen}
                   slots={slots}
