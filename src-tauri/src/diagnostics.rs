@@ -11,6 +11,10 @@ pub(crate) struct Incident {
 }
 fn category(s: &str) -> &'static str {
     for (needle, tag) in [
+        ("（9499）", "9499 接口请求异常"),
+        ("近期私聊复核受限", "近期私聊复核受限"),
+        ("还有下一页", "搜索待续页"),
+        ("候选较多", "队列待处理"),
         ("（20049）", "20049 授权校验"),
         ("（20071）", "20071 回调地址"),
         ("（20037）", "20037 续期失效"),
@@ -68,14 +72,16 @@ impl Bridge {
         self.incidents.truncate(100);
     }
     fn report(&self, source: Option<usize>, kind: Kind) -> Result<String> {
+        self.report_at(source, kind, Utc::now().timestamp_millis())
+    }
+    fn report_at(&self, source: Option<usize>, kind: Kind, now: i64) -> Result<String> {
         if self.protected {
             return Err("请先解除共享屏幕保护。".into());
         }
         if source.is_some_and(|i| i >= MAX) {
             return Err("来源无效。".into());
         }
-        let now = Utc::now().timestamp_millis();
-        let mut out=format!("Larky {} · 本机诊断日志\n系统 {} / {} · 导出时间 {} · UTC\n来源 {} · 明细筛选 {}\n本次运行内的记录。汇总最多覆盖近 24 小时，投递按飞书受理计算。\n",
+        let mut out=format!("Larky {} · 本机诊断日志\n系统 {} / {} · 导出时间 {} · UTC\n来源 {} · 明细筛选 {}\n本次运行内的记录。汇总最多覆盖近 24 小时，投递按飞书受理计算。\n分时统计按检查所在的 UTC 小时和接收方分行，只列有记录的时段。类型筛选只影响明细。\n补入已计入消息。跳过重复指搜索重复命中，不代表重复发卡。超出回看按发现时刻累计新增时长。\n",
             env!("CARGO_PKG_VERSION"),std::env::consts::OS,std::env::consts::ARCH,stamp(now),
             source.map(|i|letter(i).to_string()).unwrap_or_else(||"全部".into()),match kind{Kind::All=>"全部",Kind::Sent=>"有投递",Kind::Error=>"异常",Kind::Gap=>"超出回看",Kind::Recovery=>"续查与补入"});
         let state = if self.vault.retryable {
@@ -155,6 +161,32 @@ impl Bridge {
                 writeln!(out,"汇总 {} → {} | {} 至 {} | 检查 {} | 消息 {} | 补入 {} | 消息卡 {} | 日历卡 {} | 异常 {} | 超出回看 {}",
                     letter(i),slot(d.target),stamp(d.first),stamp(d.last),t.checks,t.messages,t.recovered,t.cards,t.calendar,t.warnings,t.gaps).unwrap();
             }
+            let hours = r.hourly(now);
+            if !hours.is_empty() {
+                out.push_str("分时统计（UTC） | 接收 | 检查 | 计入 | 其中补入 | 消息卡 | 日历卡 | 过滤 | 跳过重复 | 复核受限轮次 | 异常 | 新增超出回看（秒）\n");
+                for row in hours {
+                    let t = row.counts;
+                    let hour = row.first.div_euclid(3_600_000) * 3_600_000;
+                    writeln!(
+                        out,
+                        "{} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {:.3}",
+                        stamp(hour),
+                        slot(row.target),
+                        t.checks,
+                        t.messages,
+                        t.recovered,
+                        t.cards,
+                        t.calendar,
+                        t.filtered,
+                        t.repeated,
+                        t.history_limited,
+                        t.warnings,
+                        t.uncovered_ms as f64 / 1000.0
+                    )
+                    .unwrap();
+                }
+            }
+            out.push_str("检查明细（最近 100 条内筛选）\n");
             out.push_str(
                 "时间 | 接收 | 状态 | 消息 | 消息卡 | 日历卡 | 补入 | 过滤 | 待核对 | 搜索与队列\n",
             );
@@ -273,6 +305,45 @@ pub(crate) async fn export_diagnostics(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hourly_export_keeps_totals_after_detail_rotation_without_mixing_targets() {
+        let mut b = Bridge::default();
+        let r = &mut b.routes[0];
+        r.alias = "PRIVATE_ALIAS".into();
+        r.destination = Some(1);
+        r.stats.message = "PRIVATE_MESSAGE".into();
+        r.stats.messages = 3;
+        r.stats.filtered = 2;
+        r.stats.recovered = 1;
+        r.stats.sent = 1;
+        r.record((0, 0, 0, 0, 0), 3_599_000, true, None);
+        r.destination = Some(2);
+        r.stats.messages += 1;
+        r.stats.sent += 2;
+        r.stats.calendar_sent = 1;
+        r.record((3, 1, 2, 1, 0), 3_599_350, true, None);
+        for i in 0..101 {
+            r.record((4, 3, 2, 1, 1), 3_600_000 + 30_000 * i, true, None);
+        }
+        let end = 6_600_000;
+        let first = "1970-01-01T00:00:00Z | B | 1 | 3 | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 0.000";
+        let second = "1970-01-01T00:00:00Z | C | 1 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0.000";
+        let text = b.report_at(Some(0), Kind::Sent, end).unwrap();
+        assert!(text.contains(first) && text.contains(second));
+        assert!(text.contains("1970-01-01T01:00:00Z | C | 101 | 0"));
+        assert!(text.contains("无匹配明细") && !text.contains("PRIVATE_"));
+        assert!(!b
+            .report_at(Some(1), Kind::All, end)
+            .unwrap()
+            .contains(first));
+        b.routes[0].forget_target(1);
+        let text = b.report_at(Some(0), Kind::All, end).unwrap();
+        assert!(!text.contains(first) && text.contains(second));
+        assert!(!text.contains("PRIVATE_"));
+        b.routes[0].clear_history();
+        assert!(!b.report_at(None, Kind::All, end).unwrap().contains(second));
+    }
+
     #[test]
     fn file_is_redacted_filtered_and_private() {
         let mut b = Bridge::default();

@@ -224,10 +224,15 @@ try {
   await click("导出诊断日志");
   await page.getByText(/已保存到.*诊断-test.txt/).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.reportArgs),{source:0,kind:"gap"});
+  await click("导出诊断日志");
+  await page.getByText(/已保存到.*诊断-test.txt/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.reportArgs),{source:0,kind:"gap"});
   await click("复制汇总");
   const clipboard=await page.evaluate(()=>window.summaryText);
   assert.match(clipboard,/A → B \| .*Z \| .*Z \| 120 \| 2 \| 0 \| 1 \| 0 \| 1 \| 1/);
   assert.doesNotMatch(clipboard,/模拟来源|模拟接收|模拟完成/);
+  assert.match(await page.innerText(".reportNotes"), /近 24 小时按 UTC 小时、接收方分列的计数/);
+  assert.match(await page.innerText(".reportNotes"), /超出回看记录新增时长/);
   await page.setViewportSize({width:850,height:630});
   assert(await page.locator(".daily").evaluate(el=>el.scrollWidth<=el.clientWidth));
   await page.evaluate(()=>window.mockPanel({protected:true}));

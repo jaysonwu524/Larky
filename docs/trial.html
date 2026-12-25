@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
-<title>Larky 0.9.13 试用记录</title>
+<title>Larky 0.9.14 试用记录</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#192b43;font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 main{max-width:850px;margin:auto;padding:24px 18px 60px}header,section{background:white;padding:22px 26px;border:1px solid #dce5ec;border-radius:17px;margin:14px 0}
@@ -19,7 +19,7 @@ nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav span{flex:1}prog
 </style>
 <main>
 <header>
-<b>Larky　/　0.9.13 内测</b>
+<b>Larky　/　0.9.14 内测</b>
 <h1>从连接账号到收到第一张卡片</h1>
 <p>这张表只在本页计算，关闭后会清空。离开前请下载记录。只填数字和操作现象，省略姓名、企业名、聊天内容、密钥和验证码。</p>
 <div class="group">
@@ -91,8 +91,8 @@ function refresh(){
 document.addEventListener('input',refresh);refresh();
 el('print').onclick=()=>window.print();
 el('save').onclick=()=>{
- const report=['Larky 0.9.13 试用记录',new Date().toLocaleString(),el('os').value+' · '+el('install').value,'配置用时（分钟） '+(el('duration').value||'未填'),...rows.map((s,k)=>s.value+'　'+cases[k][1]),...fields.map(i=>i.parentElement.textContent+'　'+(i.value||'未填')),summary(),el('note').value].join('\n');
- const a=document.createElement('a');a.download='Larky-0.9.13-试用记录.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF'+report],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ const report=['Larky 0.9.14 试用记录',new Date().toLocaleString(),el('os').value+' · '+el('install').value,'配置用时（分钟） '+(el('duration').value||'未填'),...rows.map((s,k)=>s.value+'　'+cases[k][1]),...fields.map(i=>i.parentElement.textContent+'　'+(i.value||'未填')),summary(),el('note').value].join('\n');
+ const a=document.createElement('a');a.download='Larky-0.9.14-试用记录.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF'+report],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 </script>
 </html>

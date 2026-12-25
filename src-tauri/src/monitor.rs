@@ -257,9 +257,18 @@ pub struct Totals {
     pub recovered: usize,
     pub warnings: usize,
     pub gaps: usize,
+    // Export-only counters. Never keep individual message or room identifiers here.
+    #[serde(skip)]
+    pub filtered: usize,
+    #[serde(skip)]
+    pub repeated: usize,
+    #[serde(skip)]
+    pub history_limited: usize,
+    #[serde(skip)]
+    pub uncovered_ms: i64,
 }
 impl Totals {
-    fn add(&mut self, other: &Self) {
+    pub(crate) fn add(&mut self, other: &Self) {
         self.checks += other.checks;
         self.messages += other.messages;
         self.cards += other.cards;
@@ -267,6 +276,10 @@ impl Totals {
         self.recovered += other.recovered;
         self.warnings += other.warnings;
         self.gaps += other.gaps;
+        self.filtered += other.filtered;
+        self.repeated += other.repeated;
+        self.history_limited += other.history_limited;
+        self.uncovered_ms += other.uncovered_ms;
     }
 }
 
@@ -527,13 +540,20 @@ impl Route {
         self.rule.enabled.then_some(self.due)
     }
     pub fn summary(&self, now: i64) -> Vec<Summary> {
+        self.rollup(now, false)
+    }
+    pub(crate) fn hourly(&self, now: i64) -> Vec<Summary> {
+        self.rollup(now, true)
+    }
+    fn rollup(&self, now: i64, hourly: bool) -> Vec<Summary> {
         let end = now.div_euclid(1000);
         let mut rows = BTreeMap::new();
         for (&(sec, target), counts) in self
             .day
             .range((end - 86399, None)..=(end, Some(usize::MAX)))
         {
-            let row = rows.entry(target).or_insert_with(|| Summary {
+            let hour = if hourly { sec.div_euclid(3600) } else { 0 };
+            let row = rows.entry((hour, target)).or_insert_with(|| Summary {
                 target,
                 first: sec * 1000,
                 last: sec * 1000,
@@ -584,6 +604,12 @@ impl Route {
                     recovered: event.recovered,
                     warnings: usize::from(event.warning),
                     gaps: usize::from(event.uncovered.is_some()),
+                    filtered: event.filtered,
+                    repeated: event.scan.as_ref().map_or(0, |s| s.repeated),
+                    history_limited: usize::from(
+                        event.scan.as_ref().is_some_and(|s| s.history_limited),
+                    ),
+                    uncovered_ms: event.uncovered.map_or(0, |[a, b]| b - a),
                 });
         }
         self.log.push_front(event);
@@ -597,7 +623,15 @@ impl Route {
         previous: Option<[i64; 2]>,
     ) {
         let s = &self.stats;
-        let uncovered = s.uncovered.filter(|p| check && Some(*p) != previous);
+        // A stalled cursor extends the same gap at every retry. The overview
+        // keeps the whole gap, but count only newly uncovered time in the log.
+        let uncovered = s.uncovered.filter(|_| check).and_then(|[start, end]| {
+            let from = match previous {
+                Some([old_start, old_end]) if old_start == start => old_end,
+                _ => start,
+            };
+            (from < end).then_some([from, end])
+        });
         let incomplete = if check { s.incomplete } else { 0 };
         let delivery = if check {
             self.outcomes.join(" · ")

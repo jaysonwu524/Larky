@@ -2,7 +2,7 @@
 <h1 align="center">Larky</h1>
 <p align="center"><strong>多个飞书账号，一处收提醒。</strong></p>
 <p align="center">
-  <a href="https://github.com/jaysonwu524/Larky/releases/tag/v0.9.13">下载 0.9.13 内测版</a> ·
+  <a href="https://github.com/jaysonwu524/Larky/releases/tag/v0.9.14">下载 0.9.14 内测版</a> ·
   <a href="docs/10-setup-guide.md">飞书配置清单</a> ·
   <a href="docs/04-pilot.md">使用指南</a> ·
   <a href="https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml">构建记录</a>
@@ -10,7 +10,7 @@
 
 在销售公司的飞书账号办公时，研发部有三条新私聊。Larky 可以让销售公司的机器人给你发一张「研发部 · 3 条新私聊」卡片。你决定何时切回原账号处理。
 
-支持 **2–10 个中国大陆飞书账号**。应用在自己的电脑上运行，默认只发来源、类型和条数。下图使用模拟账号。
+支持 **2–10 个中国大陆飞书账号**。应用在自己的电脑上运行，默认只发来源、类型和条数。下载诊断日志会额外保留按小时统计的近 24 小时计数。下图使用模拟账号。
 
 ![研发部和测试公司 C 的消息都汇入销售公司](docs/flow.png)
 
@@ -18,8 +18,8 @@
 
 | 系统 | 试用包 | 安装方式 |
 | --- | --- | --- |
-| macOS 13 及以上 · Apple Silicon | [Mac 版 ZIP](https://github.com/jaysonwu524/Larky/releases/download/v0.9.13/Larky-0.9.13-Mac-arm64-trial.zip) | 解压后打开 DMG，把 Larky 拖到「应用程序」。临时签名，未经 Apple 公证。 |
-| Windows x64 | [Windows 版 ZIP](https://github.com/jaysonwu524/Larky/releases/download/v0.9.13/Larky-0.9.13-Windows-x64-trial.zip) | 解压后运行 Setup.exe，需要 Microsoft Edge WebView2 Runtime。内测包未签名，待 Windows 真机验收。 |
+| macOS 13 及以上 · Apple Silicon | [Mac 版 ZIP](https://github.com/jaysonwu524/Larky/releases/download/v0.9.14/Larky-0.9.14-Mac-arm64-trial.zip) | 解压后打开 DMG，把 Larky 拖到「应用程序」。临时签名，未经 Apple 公证。 |
+| Windows x64 | [Windows 版 ZIP](https://github.com/jaysonwu524/Larky/releases/download/v0.9.14/Larky-0.9.14-Windows-x64-trial.zip) | 解压后运行 Setup.exe，需要 Microsoft Edge WebView2 Runtime。内测包未签名，待 Windows 真机验收。 |
 
 每份 ZIP 都有安装程序、图文说明书、离线试用记录表和校验文件。系统或企业策略阻止安装时，请联系 IT 核验。应用内「检查更新」只查正式版，内测版请从 [Releases](https://github.com/jaysonwu524/Larky/releases) 下载。
 

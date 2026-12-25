@@ -434,7 +434,7 @@ function App() {
           <nav aria-label="记录、设置与帮助">{supportPages.map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.13"}
+            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.14"}
           </div>
         </div>
       </aside>

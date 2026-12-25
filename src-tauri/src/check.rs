@@ -322,6 +322,35 @@ mod continuity {
         assert!(r.stats.uncovered.is_none() && !r.stats.warning);
     }
     #[test]
+    fn two_days_of_hourly_counts_match_rolling_day_after_details_roll_off() {
+        let (r, api) = simulate_line((1..=5760).map(|n| n * 30_000), 0, true);
+        assert_eq!(api.deliveries.get(), 1440);
+        assert_eq!(r.log.len(), 100);
+        let end = 172_800_000;
+        let hours = r.hourly(end);
+        // The rolling day starts 30 seconds into one hour and ends on
+        // the first sample of a new one. Never round up to 25 whole hours.
+        assert_eq!(hours.len(), 25);
+        assert_eq!(hours[0].counts.checks, 119);
+        assert_eq!(hours[24].counts.checks, 1);
+        let mut total = monitor::Totals::default();
+        for h in hours {
+            assert_eq!(h.first / 3_600_000, h.last / 3_600_000);
+            assert!(h.first > end - 86_400_000 && h.last <= end);
+            total.add(&h.counts);
+        }
+        assert_eq!(
+            (total.checks, total.messages, total.cards),
+            (2880, 720, 720)
+        );
+        assert_eq!(total.history_limited, 2880);
+        assert_eq!(total.repeated, r.summary(end)[0].counts.repeated);
+        assert!(total.repeated > 0);
+        assert_eq!(total.uncovered_ms, 0);
+        assert!(r.hourly(end + 86_400_000).is_empty());
+    }
+
+    #[test]
     fn summary_isolated_by_destination_and_cleared_without_affecting_counters() {
         let mut r = Route::default();
         r.destination = Some(1);
@@ -382,6 +411,23 @@ mod continuity {
         assert_eq!(r.summary(960_000)[0].counts.gaps, 1);
         assert!(!r.stats.warning && r.stats.gap);
     }
+    #[test]
+    fn prolonged_outage_reports_only_newly_uncovered_time_on_each_retry() {
+        let (r, api) = simulate(
+            [
+                30_000, 90_000, 210_000, 450_000, 930_000, 1_410_000, 1_890_000, 1_920_000,
+            ],
+            6,
+        );
+        let gaps: Vec<_> = r.log.iter().rev().filter_map(|e| e.uncovered).collect();
+        assert_eq!(gaps, [[0, 30_000], [30_000, 510_000], [510_000, 990_000]]);
+        // The overview still needs the entire time range, not just the last slice.
+        assert_eq!(r.stats.uncovered, Some([0, 990_000]));
+        assert_eq!(r.hourly(1_920_000)[0].counts.uncovered_ms, 990_000);
+        assert_eq!(api.deliveries.get(), 2);
+        assert!(!r.stats.warning);
+    }
+
     #[test]
     fn resume_after_sleep_never_replays_the_pre_sleep_card() {
         let (r, api) = simulate([30_000, 1_530_000, 1_560_000], 0);
