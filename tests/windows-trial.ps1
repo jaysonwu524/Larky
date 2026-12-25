@@ -52,9 +52,21 @@ Invoke-Setup $setup 0
 if ((Get-ItemPropertyValue $reg DisplayVersion) -ne $Version) { throw 'Wrong installed version' }
 if ((Get-FileHash $guide).Hash -ne (Get-FileHash "$install\guide.pdf").Hash) { throw 'Installed PDF differs' }
 $shell = New-Object -ComObject WScript.Shell
-if ($shell.CreateShortcut($link).TargetPath -ne $exe -or
-    $shell.CreateShortcut($guideLink).TargetPath -ne "$install\guide.pdf") { throw 'Incorrect shortcut' }
-Write-Host 'OK version, guide and shortcuts'
+$linkErrors = @()
+foreach ($pair in @(@($link,$exe),@($guideLink,"$install\guide.pdf"))) {
+    $path,$target = $pair
+    if (!(Test-Path -LiteralPath $path)) {
+        $linkErrors += "Missing $path"
+        Get-ChildItem -LiteralPath $programs -Filter 'Larky*' | ForEach-Object { Write-Host "Found $($_.Name)" }
+        continue
+    }
+    $actual = [Environment]::ExpandEnvironmentVariables($shell.CreateShortcut($path).TargetPath)
+    Write-Host "Link $path -> $actual (expected $target)"
+    if (!(Test-Path -LiteralPath $actual) -or (Get-Item -LiteralPath $actual).FullName -ne $target) {
+        $linkErrors += "Incorrect shortcut $path"
+    }
+}
+Write-Host 'OK version and guide'
 $app = Start-Process -FilePath $exe -PassThru
 try {
     Wait-Condition { $app.Refresh(); !$app.HasExited -and $app.MainWindowTitle -like 'Larky*' -and $app.Responding } 'visible main window'
@@ -77,3 +89,5 @@ Invoke-Setup $uninstall 0
 Wait-Condition {
     @($install,$reg,$link,$guideLink | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0
 } 'removed application, uninstall registration and shortcuts'
+if ($linkErrors.Count) { throw ($linkErrors -join ', ') }
+Write-Host 'OK both shortcuts'
