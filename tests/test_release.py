@@ -2,10 +2,40 @@
 from pathlib import Path
 import sys
 import tempfile
+from subprocess import CalledProcessError, CompletedProcess
+from unittest.mock import call, patch
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 import release as kit
+import dmg
+
+
+@patch("dmg.sys.stderr")
+@patch("dmg.time.sleep")
+@patch("dmg.subprocess.run")
+class ImageVerification(TestCase):
+    busy = CompletedProcess(["hdiutil"], 1, stderr="hdiutil: verify failed - Resource temporarily unavailable")
+
+    def test_recovers_from_temporary_lock(self, run, sleep, stderr):
+        run.side_effect = [self.busy, self.busy, CompletedProcess(["hdiutil"], 0, stderr="")]
+        dmg.verify_image("example.dmg")
+        self.assertEqual(sleep.call_args_list, [call(1), call(2)])
+        self.assertEqual(run.call_count, 3)
+
+    def test_other_errors_fail_immediately(self, run, sleep, stderr):
+        run.return_value = CompletedProcess(["hdiutil"], 1, stderr="checksum failed")
+        with self.assertRaises(CalledProcessError):
+            dmg.verify_image("example.dmg")
+        sleep.assert_not_called()
+        self.assertEqual(run.call_count, 1)
+
+    def test_busy_fails_after_fifteen_seconds(self, run, sleep, stderr):
+        run.return_value = self.busy
+        with self.assertRaises(CalledProcessError):
+            dmg.verify_image("example.dmg")
+        self.assertEqual(sleep.call_args_list, [call(1), call(2), call(4), call(8)])
+        self.assertEqual(run.call_count, 5)
 
 
 class Release(TestCase):

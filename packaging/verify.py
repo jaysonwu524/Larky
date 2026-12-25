@@ -11,6 +11,8 @@ import tempfile
 import zlib
 from pathlib import Path
 
+from dmg import verify_image
+
 def require(ok, reason):
     if not ok:
         raise SystemExit(reason)
@@ -28,7 +30,7 @@ exe = folder / (stem + " Windows x64 Setup.exe")
 guide = folder / (stem + " 使用说明书.pdf")
 
 def verify_mac():
-    run("hdiutil", "verify", dmg)
+    verify_image(dmg)
     with tempfile.TemporaryDirectory() as mount:
         run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, dmg)
         try:
