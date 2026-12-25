@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const img=name=>'<img src="data:image/png;base64,'+readFileSync(new URL(name+'06.png',import.meta.url)).toString("base64")+'">';
 const pages=[];
 function page(section,title,lead,content){
- pages.push(`<section><header><b>Larky</b>　 /　 ${section}<em>桌面使用说明书　 0.9.12</em></header><main><h1>${title}</h1><p class="lead">${lead}</p>${content}</main><footer>飞书中国大陆版　 ·　 macOS / Windows　 ·　 界面使用示例数据 <em>${String(pages.length+1).padStart(2,'0')}</em></footer></section>`);
+ pages.push(`<section><header><b>Larky</b>　 /　 ${section}<em>桌面使用说明书　 0.9.13</em></header><main><h1>${title}</h1><p class="lead">${lead}</p>${content}</main><footer>飞书中国大陆版　 ·　 macOS / Windows　 ·　 界面使用示例数据 <em>${String(pages.length+1).padStart(2,'0')}</em></footer></section>`);
 }
 page('快速开始','让多个飞书账号的提醒汇到一处','例如，你正在用 B 办公。A 和 C 收到符合规则的私聊后，B 所属企业的机器人分别发来卡片，标出来源和条数。',`
 ${img('tools')}
@@ -39,7 +39,7 @@ page('飞书应用','每个独立企业配置一次','已有应用可直接连�
 <code>http://127.0.0.1:17653/oauth/callback</code>
 ${img('setup')}
 <p>3　按需勾选只读日历，复制权限 JSON，在「权限管理 → 批量导入/导出」导入。核对应用与用户身份权限，按企业流程审批并发布。基础提醒无需事件订阅或公网回调。</p>
-<p>4　在「凭证与基础信息」取 App ID 与 App Secret，只填到本机。点「检查基础权限」可复制未获批项，回后台核对后再导入。机器人、回调和个人授权需单独确认。</p>`);
+<p>4　在「凭证与基础信息」取 App ID 与 App Secret，只填到本机。点「检查基础权限」可复制未获批项，回后台核对后再导入。机器人、回调和个人授权需单独确认。查看清单或授权失败后可重用 App ID，密钥需重填。</p>`);
 page('后台配置','按角色核对飞书权限','先进入正确企业的开发者后台，在自建应用里启用机器人，再打开权限管理。',`
 <table><tr><th>身份</th><th>权限名称</th></tr>
 <tr><td>应用</td><td>im:message:send_as_bot</td></tr>
@@ -121,7 +121,7 @@ page('维护','出现异常时，从哪里查起','「运行记录」按来源�
 <li>到「本机设置」移除保存，再从菜单退出。仅移除保存时，本次进程内的连接仍有效。必要时在飞书侧单独撤销应用授权。</li>
 <li>Mac 移除应用，Windows 使用系统卸载。系统拒绝删除时检查凭据库中的 local.larkbridge.desktop.v2 和 local.larkbridge.model.v1。应用数据目录可能保留按主体隔离的用量统计。</li></ol>
 <aside>切勿将密钥、验证码或带参数的授权回调发给他人。如有密钥曾在聊天中出现，建议轮换并重新配置。遇到问题仅分享脱敏后的时间、类型、数量与错误码。</aside>`);
-const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Larky 0.9.12 · 桌面使用说明书</title><style>
+const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Larky 0.9.13 · 桌面使用说明书</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;color:#173737;font:14px/1.65 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}section{height:296.8mm;width:210mm;position:relative;break-after:page;padding:13mm 17mm 15mm}section:last-child{break-after:auto}header,footer{font-size:12px;letter-spacing:.6px;color:#517071}header{border-bottom:1px solid #bed6d1;padding-bottom:11px}header b{color:#006c5f;font:700 18px Arial}footer{position:absolute;bottom:10mm;left:17mm;right:17mm;border-top:1px solid #bed6d1;padding-top:10px}em{float:right;font-style:normal;color:#006c5f}h1{font-size:30px;letter-spacing:-.6px;margin:22px 0 6px;line-height:1.45}h2{font-size:18px;color:#005f54;margin:18px 0 4px}.lead{font-size:16px;line-height:1.65;color:#426465;margin:0 0 17px}p{margin:11px 0}ol{margin:8px 0 12px;padding-left:24px}li{padding-left:5px;margin:6px 0}li::marker,b,a{color:#006c5f;font-weight:600}img{display:block;max-width:100%;max-height:459px;margin:12px auto;border:1px solid #dbe6e2;border-radius:8px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:9px 10px;text-align:left;border-bottom:1px solid #d5e1df;vertical-align:top}td:first-child,th:first-child{width:145px;font-weight:600}th{background:#e9f5f1}aside,code{display:block;background:#edf7f5;padding:12px 16px;border-left:3px solid #008674;color:#144f46;margin:15px 0}code{font:15px Menlo,monospace}section:first-child img{max-height:252px}section:nth-child(6) img,section:nth-child(7) img{max-height:466px}section:nth-child(8) img{max-height:433px}section:nth-child(9) td{padding:7px 10px}.shotgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.shotgrid figure{margin:0}.shot{max-height:205px;margin:0 auto;object-fit:contain}.shotgrid figcaption,.caption{font-size:11px;color:#517071;margin:4px 0 10px}section:first-child img:not(.shot){max-height:216px}section:nth-child(7) img:not(.shot){max-height:260px}section:nth-child(7) td{padding:6px 10px}section:nth-child(7) h2{margin-top:12px}</style>${pages.join('')}</html>`;
 const b=await chromium.launch({channel:"chrome"});
 try{

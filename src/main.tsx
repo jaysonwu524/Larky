@@ -73,7 +73,7 @@ const scopes = [
 const native = isTauri();
 import { letter } from "./model";
 import { useUpdates } from "./Updates";
-import { Inspect } from "./Inspect";
+import { Inspect, validAppId, validateConnection } from "./Inspect";
 import { Workspace, Setup, bot } from "./Workspace";
 import {
   IconSparkles,
@@ -119,6 +119,8 @@ function App() {
   const ctl = usePanel(slots);
   const updates = useUpdates();
   const returnAccount = useRef<number | null>(null);
+  // Only valid application IDs survive a failed login or a trip to the guide.
+  const appDrafts = useRef<Record<number, string>>({});
   useEffect(() => {
     if (ctl.panel.trusted)
       setSlots((old) =>
@@ -224,7 +226,10 @@ function App() {
     setBusy(q.op);
     try {
       const next = await invoke<Slots>("operate", { input: q });
-      if (q.op === "disconnect" || q.op === "connect") drafts.current = {};
+      if (q.op === "disconnect" || q.op === "connect") {
+        drafts.current = {};
+        delete appDrafts.current[q.index];
+      }
       acceptSlots(next);
       if (q.op === "status") setAccountsLoaded(true);
       void ctl.refresh();
@@ -302,6 +307,7 @@ function App() {
   });
   useEffect(() => {
     if (ctl.panel.protected) {
+      appDrafts.current = {};
       close();
       clear();
     }
@@ -364,8 +370,9 @@ function App() {
   }
   function auth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (connecting === null) return;
+    if (connecting === null || !validateConnection(e.currentTarget)) return;
     const form = new FormData(e.currentTarget);
+    appDrafts.current[connecting] = String(form.get("app")).trim();
     e.currentTarget.reset();
     close();
     void run(
@@ -427,7 +434,7 @@ function App() {
           <nav aria-label="记录、设置与帮助">{supportPages.map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.12"}
+            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.13"}
           </div>
         </div>
       </aside>
@@ -900,9 +907,15 @@ function App() {
           )}
         </fieldset>
       </main>
-      <dialog ref={dialog} aria-labelledby="dialogTitle" onCancel={close}>
+      <dialog ref={dialog} aria-labelledby="dialogTitle" onCancel={() => {
+        if (connecting !== null) delete appDrafts.current[connecting];
+        close();
+      }}>
         {connecting !== null ? (
-          <form onSubmit={auth} autoComplete="off">
+          <form onSubmit={auth} autoComplete="off" onInput={e => {
+            const input = e.target;
+            if (input instanceof HTMLInputElement) input.setCustomValidity("");
+          }}>
             <h2 id="dialogTitle">连接账号 {letter(connecting)}</h2>
             <p>
               在飞书开放平台的「凭证与基础信息」复制这两项。授权时请核对企业和身份。
@@ -910,8 +923,10 @@ function App() {
             <label>
               App ID
               <input
-                autoFocus
+                autoFocus={!appDrafts.current[connecting]}
+                defaultValue={appDrafts.current[connecting]}
                 name="app"
+                spellCheck={false}
                 autoComplete="off"
                 required
                 placeholder="cli_…"
@@ -922,6 +937,7 @@ function App() {
               App Secret
               <input
                 type="password"
+                autoFocus={!!appDrafts.current[connecting]}
                 name="secret"
                 autoComplete="new-password"
                 required
@@ -929,7 +945,14 @@ function App() {
                 maxLength={512}
               />
             </label>
-            <button type="button" className="link" onClick={() => {returnAccount.current = connecting; close(); change(2);}}>
+            <button type="button" className="link" onClick={e => {
+              const id = String(new FormData(e.currentTarget.form!).get("app")).trim();
+              if (validAppId(id)) appDrafts.current[connecting] = id;
+              else delete appDrafts.current[connecting];
+              returnAccount.current = connecting;
+              close();
+              change(2);
+            }}>
               还没创建应用？查看配置清单 <IconArrowRight />
             </button>
             <Inspect bot={bot} scopes={scopes} />
@@ -938,7 +961,10 @@ function App() {
               仅提交到飞书。检查权限不会发消息或提交申请。
             </div>
             <footer>
-              <button type="button" onClick={close}>
+              <button type="button" onClick={() => {
+                delete appDrafts.current[connecting];
+                close();
+              }}>
                 取消
               </button>
               <button className="primary">

@@ -1,6 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 
+export const validAppId = (id: string) => /^cli_[a-zA-Z0-9]{4,124}$/.test(id.trim());
+
+// Share the same checks before the optional permission query and OAuth.
+export function validateConnection(form: HTMLFormElement) {
+  const id = form.elements.namedItem("app") as HTMLInputElement;
+  const secret = form.elements.namedItem("secret") as HTMLInputElement;
+  id.setCustomValidity(validAppId(id.value) ? "" : "App ID 应以 cli_ 开头，请从「凭证与基础信息」重新复制。");
+  const value = secret.value.trim();
+  secret.setCustomValidity(
+    !value ? "请填写 App Secret。" :
+    validAppId(value) ? "这里填的是 App ID，请改为同一应用的 App Secret。" :
+    /\s/.test(value) ? "App Secret 中间有空格，请只复制密钥。" : ""
+  );
+  return form.reportValidity();
+}
+
 export function Inspect({ bot, scopes }: {bot: string; scopes: string[]}) {
   const anchor = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
@@ -24,7 +40,7 @@ export function Inspect({ bot, scopes }: {bot: string; scopes: string[]}) {
 
   async function inspect() {
     const form = anchor.current?.closest("form");
-    if (!form?.reportValidity()) return;
+    if (!form || !validateConnection(form)) return;
     const id = ++revision.current;
     const data = new FormData(form);
     setBusy(true);

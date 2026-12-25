@@ -73,29 +73,39 @@ fn decode(r: RequestBuilder, action: &str) -> Result<Value> {
 pub(crate) struct ApiError {
     pub message: String,
     pub query_only: bool,
+    transient: bool,
+}
+impl ApiError {
+    fn temporary(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            query_only: false,
+            transient: true,
+        }
+    }
 }
 impl From<String> for ApiError {
     fn from(message: String) -> Self {
         Self {
             message,
             query_only: false,
+            transient: false,
         }
     }
 }
 fn decode_response(r: RequestBuilder, action: &str) -> std::result::Result<Value, ApiError> {
-    let res = r
-        .send()
-        .map_err(|_| format!("{action}：网络请求失败或超时，请先核对实际结果。"))?;
+    let res = r.send().map_err(|_| {
+        ApiError::temporary(format!("{action}：网络请求失败或超时，请先核对实际结果。"))
+    })?;
     let status = res.status();
     if status.is_server_error() {
-        return Err(format!(
+        return Err(ApiError::temporary(format!(
             "{action}：网络服务暂时异常（HTTP {}），请稍后核对。",
             status.as_u16()
-        )
-        .into());
+        )));
     }
     if status.as_u16() == 429 {
-        return Err("飞书限制了请求频率，请稍后再试。".to_owned().into());
+        return Err(ApiError::temporary("飞书限制了请求频率，请稍后再试。"));
     }
     let obj: Value = res
         .json()
@@ -105,6 +115,18 @@ fn decode_response(r: RequestBuilder, action: &str) -> std::result::Result<Value
         || obj["code"].as_i64().is_some_and(|c| c != 0)
     {
         let code = obj["code"].as_i64().unwrap_or(status.as_u16() as i64);
+        // An explicit rejection takes precedence over a temporary OAuth hint.
+        if (status.is_success() || status.as_u16() == 400)
+            && obj["code"].as_i64().unwrap_or(0) == 0
+            && matches!(
+                obj["error"].as_str(),
+                Some("temporarily_unavailable" | "server_error")
+            )
+        {
+            return Err(ApiError::temporary(format!(
+                "{action}：飞书服务暂时不可用，请稍后重试。"
+            )));
+        }
         let hint = match code {
             99991672 | 99991679 | 99991663 => "检查应用发布范围、权限及用户授权。",
             20037 | 20064 => "续期凭据已失效，请在账号连接中重新授权此身份。",
@@ -119,6 +141,7 @@ fn decode_response(r: RequestBuilder, action: &str) -> std::result::Result<Value
         };
         return Err(ApiError {
             message: format!("{action}失败（{code}）。{hint}"),
+            transient: code == 230020,
             query_only: (status.is_success() || status.as_u16() == 400)
                 && matches!(code, 9499 | 230001),
         });
@@ -140,7 +163,7 @@ impl Api {
             api: "https://open.feishu.cn/open-apis".into(),
         })
     }
-    fn exchange(&self, app: &App, fields: &[(&str, &str)]) -> Result<Value> {
+    fn exchange(&self, app: &App, fields: &[(&str, &str)]) -> std::result::Result<Value, ApiError> {
         let mut form = std::collections::BTreeMap::from([
             ("client_id", app.id.as_str()),
             ("client_secret", app.secret.as_str()),
@@ -149,19 +172,21 @@ impl Api {
         // Feishu's v1 authorize documentation pairs S256 with the v2 JSON
         // endpoint. Never retry a single-use grant against another endpoint.
         let endpoint = format!("{}/authen/v2/oauth/token", self.api);
-        decode(self.http.post(endpoint).json(&form), "用户授权")
+        decode_response(self.http.post(endpoint).json(&form), "用户授权")
     }
     pub fn login(&self, app: App, code: &str, verifier: &str) -> Result<Account> {
         let started = Started::now();
-        let v = self.exchange(
-            &app,
-            &[
-                ("grant_type", "authorization_code"),
-                ("redirect_uri", oauth::REDIRECT),
-                ("code", code),
-                ("code_verifier", verifier),
-            ],
-        )?;
+        let v = self
+            .exchange(
+                &app,
+                &[
+                    ("grant_type", "authorization_code"),
+                    ("redirect_uri", oauth::REDIRECT),
+                    ("code", code),
+                    ("code_verifier", verifier),
+                ],
+            )
+            .map_err(|e| e.message)?;
         let access = field(&v, "access_token")?.to_owned();
         let info = self.identity(&access)?;
         let data = &info["data"];
@@ -199,10 +224,10 @@ impl Api {
         let v = match outcome {
             Ok(v) => v,
             Err(e) => {
-                if !e.contains("网络") && !e.contains("频率") {
+                if !e.transient {
                     account.refresh = None;
                 }
-                return Err(e);
+                return Err(e.message);
             }
         };
         account.refresh_until = refresh_time(&v);

@@ -2077,3 +2077,38 @@ fn reliability_missing_send_receipt_overrides_partial_search_retry() {
     b.tick(&api, 0, &stop);
     assert_eq!(h.join().unwrap().len(), 6);
 }
+
+#[test]
+fn background_refresh_recovers_after_temporary_error_without_resuming_paused_routes() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Count);
+    b.slots[1].as_mut().unwrap().user.refresh_until = Some(Utc::now().timestamp() + 1800);
+    let (api, h) = server(vec![
+        json!({"error":"temporarily_unavailable","error_description":"private"}),
+        json!({"code":0,"access_token":"updated","refresh_token":"rotated","expires_in":7200,"refresh_token_expires_in":604800}),
+        json!({"code":0,"data":{"open_id":"ou_other","tenant_key":"destination"}}),
+    ]);
+    b.maintain(&api, 1);
+    assert!(b.slots[1].as_ref().unwrap().user.renewable());
+    assert!(b.routes[0].rule.enabled && b.routes[0].stats.warning);
+    assert!(!b.routes[0].stats.message.contains("private"));
+    b.routes[0].suspend();
+    b.maintain(&api, 1);
+    assert!(b.routes[0].paused && !b.routes[0].rule.enabled);
+    assert!(!b.routes[1].stats.warning);
+    assert_eq!(h.join().unwrap().len(), 3);
+}
+
+#[test]
+fn background_refresh_rejection_stops_both_sides_until_reauthorized() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Count);
+    start(&mut b, 1, false, Mode::Count);
+    b.slots[1].as_mut().unwrap().user.refresh_until = Some(Utc::now().timestamp() + 900);
+    let (api, h) = server(vec![json!({"code":20037,"error":"invalid_grant"})]);
+    b.maintain(&api, 1);
+    assert!(!b.slots[1].as_ref().unwrap().user.renewable());
+    assert!(b.routes[..2].iter().all(|r| r.paused && !r.rule.enabled));
+    b.maintain(&api, 1);
+    assert_eq!(h.join().unwrap().len(), 1);
+}

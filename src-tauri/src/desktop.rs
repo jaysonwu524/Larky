@@ -212,6 +212,7 @@ impl Bridge {
         let before = slot.user.generation();
         let result = api.renew(&mut slot.user);
         let changed = before != slot.user.generation();
+        let warning = format!("账号 {} 续期异常。", letter(i));
         if let Err(e) = result {
             let lost = !slot.user.renewable();
             for k in 0..MAX {
@@ -224,8 +225,18 @@ impl Bridge {
                     route.suspend()
                 }
                 route.stats.warning = true;
-                route.stats.message = format!("账号 {} 续期异常。{e}", letter(i));
+                route.stats.message = format!("{warning}{e}");
                 route.mark();
+            }
+        } else {
+            // A receiving-only account does not poll, so its old renewal
+            // warning would otherwise remain visible until the next restart.
+            for route in &mut self.routes {
+                if route.stats.warning && route.stats.message.starts_with(&warning) {
+                    route.stats.warning = false;
+                    route.stats.message = format!("账号 {} 已恢复续期。", letter(i));
+                    route.mark();
+                }
             }
         }
         if changed && self.vault.enabled {

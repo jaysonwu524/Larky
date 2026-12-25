@@ -595,8 +595,39 @@ try {
   await desktop.getByRole("button", {name:"去连接账号"}).waitFor();
   await tray(0);
 
+  const appField = desktop.locator("dialog [name=app]");
+  const secretField = desktop.locator("dialog [name=secret]");
+  await press("连接账号 A");
+  await appField.fill("wrong-field");
+  await secretField.fill("sample-only");
+  await press("打开浏览器授权");
+  assert.match(await appField.evaluate(el => el.validationMessage), /cli_/);
+  await appField.fill("cli_example");
+  await secretField.fill("cli_example");
+  await press("检查基础权限");
+  assert.match(await secretField.evaluate(el => el.validationMessage), /App ID/);
+  assert.equal(await desktop.evaluate(() => window.calls.filter(x => x.op === "connect").length), 0);
+  await secretField.fill("sample-only");
+  await press("还没创建应用？查看配置清单");
+  await press("返回账号连接");
+  assert.equal(await appField.inputValue(), "cli_example");
+  assert.equal(await secretField.inputValue(), "");
+  await secretField.fill("sample-only");
+  await desktop.evaluate(() => { window.failNextLogin = true; });
+  await press("打开浏览器授权");
+  await desktop.getByText(/模拟授权取消/).first().waitFor({ timeout: 3000 });
+  await press("连接账号 B");
+  assert.equal(await appField.inputValue(), "");
+  await press("取消");
+  await press("连接账号 A");
+  assert.equal(await appField.inputValue(), "cli_example");
+  assert.equal(await secretField.inputValue(), "");
+  await desktop.keyboard.press("Escape");
+  console.log("OK: local validation, account-specific retry and clearing secrets");
+
   for (const id of ["A", "B"]) {
     await press("连接账号 " + id);
+    assert.equal(await appField.inputValue(), "");
     await desktop.locator("[name=app]").fill("cli_example");
     await desktop.locator("[name=secret]").fill("mock-only");
     await press("打开浏览器授权");

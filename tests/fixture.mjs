@@ -198,6 +198,10 @@ export function desktopFixture(empty) {
         if (q.op !== "status") window.calls.push({ op: q.op, index: k });
         switch (q.op) {
           case "connect":
+            if (window.failNextLogin) {
+              window.failNextLogin = false;
+              throw new Error("模拟授权取消");
+            }
             slots[k] = account(k);
             break;
           case "disconnect":
