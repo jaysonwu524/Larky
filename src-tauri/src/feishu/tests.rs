@@ -1875,3 +1875,85 @@ fn mac_upgrade_keeps_alias_pause_and_refuses_incomplete_bundle() {
     fresh.forget().unwrap();
     assert!(!path.exists());
 }
+
+#[test]
+fn live_changes_keep_progress_reject_stale_inputs_and_limit_old_content() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Count);
+    let old = b.routes[0].rule;
+    let mut next = Rule {
+        mode: Mode::Preview,
+        ..old
+    };
+    b.routes[0].stats.messages = 7;
+    b.routes[0]
+        .seen
+        .insert("om_done".into(), Utc::now().timestamp_millis() - 1000);
+    assert!(b
+        .live_rule(
+            0,
+            old,
+            Rule {
+                group: true,
+                ..next
+            },
+            1
+        )
+        .is_err());
+    assert!(b.live_rule(0, old, next, 2).is_err());
+    b.live_rule(0, old, next, 1).unwrap();
+    assert!(b.live_rule(0, old, old, 1).is_err());
+    let previous = next;
+    next.interval = 15;
+    b.live_rule(0, previous, next, 1).unwrap();
+    assert_eq!(b.routes[0].stats.messages, 7);
+    assert!(b.routes[0].seen.contains_key("om_done"));
+    let d = detail("om_late", "早于确认的消息");
+    let (api, h) = server(vec![hits(false, &["om_late"]), d.clone(), d, bot(), ack()]);
+    b.routes[0].force_due();
+    b.tick(&api, 0, &AtomicBool::new(false));
+    let req = h.join().unwrap();
+    assert!(req[4].2.contains("仅计数") && !req[4].2.contains("早于确认"));
+    assert!(b.routes[0].log[0].delivery.contains("切换前"));
+}
+#[test]
+fn simulated_card_uses_real_renderer_fixed_content_and_confirmed_recipient() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Preview);
+    b.routes[0].alias = "不应出现在测试卡".into();
+    let r = b.routes[0].rule;
+    let (api, h) = server(vec![bot(), ack()]);
+    assert!(b.sample_card(&api, 0, r, 0).is_err());
+    b.sample_card(&api, 0, r, 1).unwrap();
+    assert!(b.sample_card(&api, 0, r, 1).is_err());
+    let req = h.join().unwrap();
+    assert!(
+        req[1].2.contains("模拟测试")
+            && req[1].2.contains("消息预览")
+            && !req[1].2.contains("不应出现")
+    );
+    assert_eq!(b.routes[0].stats.sent, 0);
+}
+#[test]
+fn post_preview_includes_text_but_no_links_identifiers_or_attachment_keys() {
+    let mut b = bound();
+    start(&mut b, 0, false, Mode::Preview);
+    let mut d = detail("om_post", "unused");
+    let m = &mut d["data"]["items"][0];
+    m["msg_type"] = json!("post");
+    m["body"]["content"]=json!(json!({"zh_cn":{"title":"明天","content":[[{"tag":"text","text":"开会 验证码 123456"},{"tag":"a","href":"internal-link"},{"tag":"img","image_key":"private-key"}]]}}).to_string());
+    let (api, h) = server(vec![hits(false, &["om_post"]), d.clone(), d, bot(), ack()]);
+    b.tick(&api, 0, &AtomicBool::new(false));
+    let req = h.join().unwrap();
+    let card = &req[4].2;
+    assert!(
+        card.contains("明天 开会")
+            && !card.contains("123456")
+            && !card.contains("private-key")
+            && !card.contains("internal-link")
+    );
+    assert!(b.routes[0].log[0].delivery.contains("消息预览"));
+    assert!(!serde_json::to_string(&b.routes[0].log)
+        .unwrap()
+        .contains("开会"));
+}

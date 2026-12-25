@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const img=name=>'<img src="data:image/png;base64,'+readFileSync(new URL(name+'06.png',import.meta.url)).toString("base64")+'">';
 const pages=[];
 function page(section,title,lead,content){
- pages.push(`<section><header><b>Larky</b>　 /　 ${section}<em>桌面使用说明书　 0.9.10</em></header><main><h1>${title}</h1><p class="lead">${lead}</p>${content}</main><footer>飞书中国大陆版　 ·　 macOS / Windows　 ·　 界面使用示例数据 <em>${String(pages.length+1).padStart(2,'0')}</em></footer></section>`);
+ pages.push(`<section><header><b>Larky</b>　 /　 ${section}<em>桌面使用说明书　 0.9.11</em></header><main><h1>${title}</h1><p class="lead">${lead}</p>${content}</main><footer>飞书中国大陆版　 ·　 macOS / Windows　 ·　 界面使用示例数据 <em>${String(pages.length+1).padStart(2,'0')}</em></footer></section>`);
 }
 page('快速开始','让多个飞书账号的提醒汇到一处','例如，你正在用 B 办公。A 和 C 收到符合规则的私聊后，B 所属企业的机器人分别发来卡片，标出来源和条数。',`
 ${img('tools')}
@@ -60,7 +60,7 @@ page('后台配置','回调和外部群发布开关','本机只需要固定回�
 <li>每个来源最多 20 个群。添加其他群时请重新生成短语，每个群单独确认外部范围。重新核对卡片内容和接收方，确认开启。默认仅直接 @我，普通消息需另选关键词或全部模式。旧版未记录外部范围的规则需要重新核验。</li></ol>
 <h2>机器人权限与测试卡</h2>
 <p>开启前自动查询默认及备选接收账号的机器人发送权限，不发送测试卡。需要实际确认收卡时，展开接收方的「账号设置」，点「测试机器人」，确认后会给本人发送一张不含聊天内容的卡片。</p>
-<p>测试失败时，请先核对机器人会话，再确认机器人已开启、发送权限已批准、版本已发布且本人在可用范围内。飞书受理不保证客户端弹窗。</p>
+<p>运行中点「测试卡片」，确认后可收到当前模式的模拟示例。每个接收账号每分钟可测试一次。测试失败时，请先核对机器人会话，再确认机器人已开启、发送权限已批准、版本已发布且本人在可用范围内。飞书受理不保证客户端弹窗。</p>
 `);
 
 page('日常操作','关闭转发后，怎样重新开启？','打开「运行概览」，找到你要的方向。箭头左侧是消息来源，右侧是接收提醒的账号。',`
@@ -70,7 +70,7 @@ ${img('period')}
 <tr><th>操作</th><th>步骤</th></tr>
 <tr><td>重新开启</td><td>点「开启 A → B」，核对接收账号和提醒范围，点「确认开启」。关闭会保留规则。重新开启后持续运行，只提醒新消息。</td></tr>
 <tr><td>暂停和恢复</td><td>点「暂停转发」，回来后点「恢复转发」。多个方向运行时，可单独暂停某个方向。暂停期间的消息不会补发。</td></tr>
-<tr><td>修改规则</td><td>关闭目标方向后，点「修改规则」。修改后在页面上方确认开启。</td></tr>
+<tr><td>修改规则</td><td>运行中可直接修改内容和频率。更换接收人或范围时先关闭方向。</td></tr>
 </table>
 <p>账号确认后自动记住本机连接。飞书仍可能因凭据到期、撤销或企业策略变化而要求重新授权。在「账号设置 → 权限与授权」点「重新授权此身份」。</p>`);
 page('消息卡片','从两个账号扩展到十个','A–J 是本机位置。别名显示在提醒卡片上，可在账号设置中修改。开启前核对企业和账号尾号。',`
@@ -81,7 +81,7 @@ ${img('routes')}
 <h2>先从仅提醒开始</h2>
 <table>
 <tr><td>仅提醒</td><td>来源别名或账号字母、消息类型和条数，默认不含姓名和正文。</td></tr>
-<tr><td>消息预览</td><td>取本批最新可预览文字，最多 80 字。开启后在运行概览核对方向和模式。</td></tr>
+<tr><td>消息预览</td><td>取本批最新可预览文字，含富文本中的纯文字，最多 80 字。</td></tr>
 <tr><td>重点摘要</td><td>本机选择涉及时间、请求或行动的原句，最多 3 段，每段 60 字。</td></tr>
 <tr><td>合并简报</td><td>同一轮同一会话的第一条和最近两条，各最多 48 字。</td></tr>
 </table>
@@ -121,7 +121,7 @@ page('维护','出现异常时，从哪里查起','「运行记录」按来源�
 <li>到「本机设置」移除保存，再从菜单退出。仅移除保存时，本次进程内的连接仍有效。必要时在飞书侧单独撤销应用授权。</li>
 <li>Mac 移除应用，Windows 使用系统卸载。系统拒绝删除时检查凭据库中的 local.larkbridge.desktop.v2 和 local.larkbridge.model.v1。应用数据目录可能保留按主体隔离的用量统计。</li></ol>
 <aside>切勿将密钥、验证码或带参数的授权回调发给他人。如有密钥曾在聊天中出现，建议轮换并重新配置。遇到问题仅分享脱敏后的时间、类型、数量与错误码。</aside>`);
-const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Larky 0.9.10 · 桌面使用说明书</title><style>
+const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Larky 0.9.11 · 桌面使用说明书</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;color:#173737;font:14px/1.65 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}section{height:296.8mm;width:210mm;position:relative;break-after:page;padding:13mm 17mm 15mm}section:last-child{break-after:auto}header,footer{font-size:12px;letter-spacing:.6px;color:#517071}header{border-bottom:1px solid #bed6d1;padding-bottom:11px}header b{color:#006c5f;font:700 18px Arial}footer{position:absolute;bottom:10mm;left:17mm;right:17mm;border-top:1px solid #bed6d1;padding-top:10px}em{float:right;font-style:normal;color:#006c5f}h1{font-size:30px;letter-spacing:-.6px;margin:22px 0 6px;line-height:1.45}h2{font-size:18px;color:#005f54;margin:18px 0 4px}.lead{font-size:16px;line-height:1.65;color:#426465;margin:0 0 17px}p{margin:11px 0}ol{margin:8px 0 12px;padding-left:24px}li{padding-left:5px;margin:6px 0}li::marker,b,a{color:#006c5f;font-weight:600}img{display:block;max-width:100%;max-height:459px;margin:12px auto;border:1px solid #dbe6e2;border-radius:8px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:9px 10px;text-align:left;border-bottom:1px solid #d5e1df;vertical-align:top}td:first-child,th:first-child{width:145px;font-weight:600}th{background:#e9f5f1}aside,code{display:block;background:#edf7f5;padding:12px 16px;border-left:3px solid #008674;color:#144f46;margin:15px 0}code{font:15px Menlo,monospace}section:first-child img{max-height:252px}section:nth-child(6) img,section:nth-child(7) img{max-height:466px}section:nth-child(8) img{max-height:433px}section:nth-child(9) td{padding:7px 10px}.shotgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.shotgrid figure{margin:0}.shot{max-height:205px;margin:0 auto;object-fit:contain}.shotgrid figcaption,.caption{font-size:11px;color:#517071;margin:4px 0 10px}</style>${pages.join('')}</html>`;
 const b=await chromium.launch({channel:"chrome"});
 try{

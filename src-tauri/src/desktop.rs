@@ -350,6 +350,78 @@ impl Bridge {
         }
         result
     }
+    pub(crate) fn live_rule(
+        &mut self,
+        i: usize,
+        expected: Rule,
+        next: Rule,
+        target: usize,
+    ) -> Result<()> {
+        let old = self.routes[i].rule;
+        if !old.enabled
+            || self.protected
+            || old != expected
+            || self.target(i, old) != target
+            || !self.selected(i)
+            || next
+                != (Rule {
+                    mode: next.mode,
+                    interval: next.interval,
+                    ..old
+                })
+        {
+            return Err("方向或设置已变化，请刷新后重新核对。".into());
+        }
+        if old.until.is_some()
+            || (!old.dm && !old.group && next.mode != old.mode)
+            || !self.vault.error.is_empty()
+        {
+            return Err("当前方向不支持此修改，请检查限时提醒和保存状态。".into());
+        }
+        self.validate(i, next)?;
+        self.routes[i].adjust(next, Utc::now().timestamp_millis());
+        if self.vault.enabled {
+            self.save()?;
+        }
+        Ok(())
+    }
+    pub(crate) fn sample_card(
+        &mut self,
+        api: &Api,
+        i: usize,
+        expected: Rule,
+        j: usize,
+    ) -> Result<()> {
+        let r = self.routes[i].rule;
+        if r != expected
+            || !r.enabled
+            || !self.selected(i)
+            || self.target(i, r) != j
+            || self.protected
+            || !(r.dm || r.group)
+        {
+            return Err("请核对运行方向和共享屏幕保护状态。".into());
+        }
+        self.validate(i, r)?;
+        let x = self.slots[j].as_mut().ok_or("接收账号未连接。")?;
+        if x.last_test_card
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
+            return Err("同一接收账号每分钟只能测试一次。".into());
+        }
+        x.last_test_card = Some(Instant::now());
+        api.send_card(
+            &x.user,
+            monitor::sample(r.mode, !r.dm, i),
+            &feishu::uuid(),
+            || {
+                x.confirmed
+                    && x.trusted()
+                    && x.user.renewable()
+                    && !r.expired(Utc::now().timestamp_millis())
+            },
+        )
+    }
     pub(crate) fn update(&mut self, i: usize, op: &str, rule: Option<Rule>) -> Result<()> {
         match op {
             "enable" | "enable_day" => {
@@ -496,13 +568,14 @@ pub async fn controls(
     value: Option<usize>,
     prefs: Option<work::Prefs>,
     filter: Option<monitor::Filter>,
+    expected: Option<Rule>,
 ) -> Result<Panel> {
     if index >= MAX {
         return Err("账号无效。".into());
     }
     let state = runtime.inner().clone();
-    let transition =
-        matches!(op.as_str(), "work" | "shield" | "meeting").then(|| state.transition());
+    let transition = matches!(op.as_str(), "work" | "shield" | "meeting" | "live_mode")
+        .then(|| state.transition());
     match op.as_str() {
         "stop" | "suspend_one" => state.stop[index].store(true, Ordering::Release),
         "pause" | "suspend" => state.halt(),
@@ -518,6 +591,24 @@ pub async fn controls(
         let launcher = app.autolaunch();
         match op.as_str() {
             "status" => (),
+            "live_mode" | "live_interval" => {
+                let old = expected.ok_or("缺少原规则。")?;
+                let new = rule.ok_or("缺少新规则。")?;
+                if (op == "live_interval" && old.mode != new.mode)
+                    || (op == "live_mode" && old.interval != new.interval)
+                {
+                    return Err("请一次修改一项。".into());
+                }
+                b.live_rule(index, old, new, value.ok_or("请确认接收账号。")?)?;
+            }
+            "sample_card" => {
+                b.sample_card(
+                    &state.delivery_api()?,
+                    index,
+                    expected.ok_or("缺少原规则。")?,
+                    value.ok_or("请确认接收账号。")?,
+                )?;
+            }
             "restore_saved" if !cfg!(debug_assertions) => b.restore_saved()?,
             "work" | "meeting" | "shield" => b.mode(&op, value.ok_or("设置缺失")?)?,
             "dismiss" => b.routes[index].focus.local = 0,

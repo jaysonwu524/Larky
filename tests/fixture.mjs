@@ -92,6 +92,7 @@ export function desktopFixture(empty) {
         if (op === "status") return structuredClone(fake);
         window.calls.push({ op, index, rule });
         const next = structuredClone(fake);
+        if (op === "live_mode" || op === "live_interval") next.rules[index] = rule;
         if (op === "work") next.work = value === 10 ? null : value;
         if (op === "shield") next.protected = !!value;
         if (op === "meeting")
@@ -171,6 +172,7 @@ export function desktopFixture(empty) {
         if ((op === "enable" || op === "enable_day") && rule)
           next.log[index].unshift({
             ...next.stats[index],
+            delivery: rule.mode==="preview" ? "设置为消息预览，实际投递 消息预览" : "",
             uncovered: rule.dm ? [Date.now()-1500000, Date.now()-900000] : null,
             warning: rule.dm,
             scan: rule.dm ? {pages: 2, continued: 1, queued: 2, repeated: 3,

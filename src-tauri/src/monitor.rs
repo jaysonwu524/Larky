@@ -152,6 +152,7 @@ impl Rule {
 }
 #[derive(Clone, Serialize)]
 pub struct Event {
+    pub delivery: String,
     pub calendar: usize,
     pub uncovered: Option<[i64; 2]>,
     pub scan: Option<Scan>,
@@ -279,6 +280,8 @@ pub struct Summary {
 }
 #[derive(Default)]
 pub struct Route {
+    excerpt_after: i64,
+    outcomes: Vec<&'static str>,
     resume: [Option<Resume>; 2],
     pub focus: work::Focus,
     pub(crate) destination: Option<usize>,
@@ -311,6 +314,7 @@ struct Pending {
     failed: bool,
 }
 struct Item {
+    media: Option<&'static str>,
     id: String,
     at: i64,
     snippet: Option<String>,
@@ -329,7 +333,43 @@ pub(crate) fn redact(text: &str) -> String {
     HIDE.replace_all(&IDS.replace_all(text, "[已隐藏]"), "[已隐藏]")
         .into_owned()
 }
+fn media_type(m: &Value) -> Option<&'static str> {
+    match m["msg_type"].as_str()? {
+        "image" => Some("图片"),
+        "file" => Some("文件"),
+        "audio" => Some("语音"),
+        "media" => Some("视频"),
+        _ => None,
+    }
+}
+// Feishu post nodes can carry links, mentions, image keys or arbitrary
+// metadata. Read only visible title and plain text runs from one locale.
+fn post_text(m: &Value) -> Option<String> {
+    let content: Value = serde_json::from_str(m["body"]["content"].as_str()?).ok()?;
+    let post = if content["content"].is_array() {
+        &content
+    } else {
+        ["zh_cn", "en_us", "ja_jp"]
+            .iter()
+            .find_map(|lang| content.get(*lang).filter(|p| p["content"].is_array()))?
+    };
+    let mut text = post["title"].as_str().unwrap_or("").to_owned();
+    for line in post["content"].as_array()? {
+        text.push(' ');
+        for node in line.as_array()? {
+            if node["tag"] == "text" {
+                text.push_str(node["text"].as_str().unwrap_or(""));
+            } else {
+                text.push(' ');
+            }
+        }
+    }
+    Some(text)
+}
 fn excerpt(m: &Value, mode: Mode) -> Option<String> {
+    if mode == Mode::Preview && m["msg_type"] == "post" {
+        return clean_text(&post_text(m)?, 80);
+    }
     if mode == Mode::Count || m["msg_type"] != "text" {
         return None;
     }
@@ -417,7 +457,14 @@ fn render(idx: usize, alias: &str, group: bool, mode: Mode, items: &[Item]) -> S
             // Only inspect messages revalidated for this delivery and conversation.
             match items.iter().rev().find_map(|m| m.snippet.as_deref()) {
                 Some(text) => out += &format!("\n{text}"),
-                None => out.push_str("\n本次没有可预览的文字，请在飞书中查看。"),
+                None => {
+                    if let Some(kind) = items.iter().rev().find_map(|item| item.media) {
+                        out += &format!("\n[{kind}] ");
+                    } else {
+                        out.push('\n');
+                    }
+                    out.push_str("本次没有可预览的文字，请在飞书中查看。");
+                }
             }
         }
         Mode::Digest => {
@@ -437,6 +484,16 @@ fn render(idx: usize, alias: &str, group: bool, mode: Mode, items: &[Item]) -> S
         }
     }
     out
+}
+pub fn sample(mode: Mode, group: bool, idx: usize) -> Value {
+    let item = Item {
+        id: String::new(),
+        at: 0,
+        recovered: false,
+        media: None,
+        snippet: Some("请在午前确认周五的评审时间。".into()),
+    };
+    cards::notification(&render(idx, "模拟测试", group, mode, &[item]), idx, mode)
 }
 fn active(stop: &AtomicBool) -> Result<()> {
     if stop.load(Ordering::Acquire) {
@@ -542,7 +599,26 @@ impl Route {
         let s = &self.stats;
         let uncovered = s.uncovered.filter(|p| check && Some(*p) != previous);
         let incomplete = if check { s.incomplete } else { 0 };
+        let delivery = if check {
+            self.outcomes.join(" · ")
+        } else if s.sent > before.1 {
+            "仅计数（手动复核）".to_owned()
+        } else {
+            String::new()
+        };
+        let delivery = if delivery.is_empty() {
+            delivery
+        } else {
+            let label = match self.rule.mode {
+                Mode::Count => "仅提醒",
+                Mode::Preview => "消息预览",
+                Mode::Summary => "重点摘要",
+                Mode::Digest => "合并简报",
+            };
+            format!("设置为{label}，实际投递 {delivery}")
+        };
         let event = Event {
+            delivery,
             uncovered,
             scan: if check { s.scan.clone() } else { None },
             incomplete,
@@ -580,6 +656,7 @@ impl Route {
         self.agenda.reset();
         self.rule = rule;
         self.start = now;
+        self.excerpt_after = 0;
         self.cursor = now;
         self.due = now + i64::from(self.rule.interval) * 1000;
         self.seen.clear();
@@ -600,6 +677,9 @@ impl Route {
     }
     // Update cadence in place. Keep the deduplication window, counters and any server backoff.
     pub(crate) fn adjust(&mut self, rule: Rule, now: i64) {
+        if self.rule.mode != rule.mode {
+            self.excerpt_after = now;
+        }
         if self.rule.interval != rule.interval && self.failures == 0 && self.rule.enabled {
             self.due = self.due.min(now + i64::from(rule.interval) * 1000);
         }
@@ -743,6 +823,7 @@ impl Route {
         }
         self.stats.scan = None;
         let previous = self.stats.uncovered;
+        self.outcomes.clear();
         let result = self.cycle(api, src, dst, idx, stop, now);
         self.pending.retain(|p| !self.seen.contains_key(&p.id));
         self.stats.pending = self.pending.len();
@@ -904,6 +985,7 @@ impl Route {
                     self.rule.enabled = false;
                     return Err(format!("汇总未确认，停止此方向。{e}"));
                 }
+                self.outcomes.push("仅计数（会后汇总）");
                 self.stats.messages += dm + at;
                 self.stats.recovered += recovered;
                 self.stats.sent += 1;
@@ -1095,6 +1177,7 @@ impl Route {
             batches.entry((group, room)).or_default().push(Item {
                 id,
                 at: ts,
+                media: None,
                 snippet: None,
                 recovered: failed,
             });
@@ -1158,6 +1241,7 @@ impl Route {
                         .push(Item {
                             id: id.to_owned(),
                             at,
+                            media: None,
                             snippet: None,
                             recovered: true,
                         });
@@ -1231,8 +1315,11 @@ impl Route {
                     continue;
                 }
                 priority |= urgent;
-                if !self.focus.protected {
+                if !self.focus.protected && item.at > self.excerpt_after {
                     item.snippet = excerpt(&m, self.rule.mode);
+                    if self.rule.mode == Mode::Preview {
+                        item.media = media_type(&m);
+                    }
                 }
                 confirmed.push(item);
             }
@@ -1242,7 +1329,8 @@ impl Route {
             confirmed.sort_by_key(|x| x.at);
             active(stop)?;
             let mut delivery_rule = self.rule;
-            if self.focus.protected {
+            let prior = confirmed.iter().all(|x| x.at <= self.excerpt_after);
+            if self.focus.protected || prior {
                 delivery_rule.mode = Mode::Count;
             }
             let mut text = render(
@@ -1277,6 +1365,19 @@ impl Route {
                 self.rule.enabled = false;
                 return Err(format!("{e} 本方向已停，请核对接收端，不自动重发。"));
             }
+            let outcome = match delivery_rule.mode {
+                Mode::Count if self.focus.protected => "仅计数（共享屏幕保护）",
+                Mode::Count if prior && self.rule.mode != Mode::Count => "仅计数（切换前消息）",
+                Mode::Count => "仅计数",
+                Mode::Preview if confirmed.iter().all(|x| x.snippet.is_none()) => {
+                    "消息预览（没有可预览的文字）"
+                }
+                Mode::Preview => "消息预览",
+                Mode::Summary if text.lines().count() < 3 => "仅计数（无可摘录内容）",
+                Mode::Summary => "重点摘要",
+                Mode::Digest => "合并简报",
+            };
+            self.outcomes.push(outcome);
             self.stats.messages += confirmed.len();
             for item in confirmed {
                 if item.recovered {
@@ -1336,6 +1437,11 @@ pub(crate) fn allow_for_rule(
     match m["msg_type"].as_str() {
         Some("text") => feishu::text(m).is_some_and(|text| {
             !text.split_whitespace().any(|w| {
+                w.len() == 10 && w.starts_with("LB") && w[2..].bytes().all(|b| b.is_ascii_digit())
+            })
+        }),
+        Some("post") => post_text(m).is_some_and(|s| {
+            !s.split_whitespace().any(|w| {
                 w.len() == 10 && w.starts_with("LB") && w[2..].bytes().all(|b| b.is_ascii_digit())
             })
         }),
@@ -1476,6 +1582,7 @@ mod tests {
                 id: format!("om_{i}"),
                 at: i,
                 recovered: false,
+                media: None,
                 snippet: Some(format!("line{i}")),
             })
             .collect();

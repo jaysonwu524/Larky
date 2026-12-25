@@ -110,7 +110,28 @@ try {
   await page.locator(".routes .running").waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.op==="enable").at(-1).rule.mode),"preview");
   await click("运行概览");
-  assert.match(await page.locator(".lane").first().innerText(), /消息预览/);
+  const liveMode = page.getByLabel("A → B 消息模式");
+  assert.equal(await liveMode.inputValue(), "preview");
+  await liveMode.selectOption("count");
+  await page.getByLabel("A → B 检查间隔").selectOption("60");
+  await liveMode.selectOption("preview");
+  assert.match(await page.innerText("dialog"),/确认后的新消息/);
+  await click("取消");
+  assert.equal(await liveMode.inputValue(),"count");
+  await liveMode.selectOption("preview");
+  await click("确认切换");
+  assert.equal(await page.getByLabel("A → B 检查间隔").inputValue(),"60");
+  assert.equal(await liveMode.inputValue(),"preview");
+  await click("测试卡片");
+  await click("取消");
+  assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.op==="sample_card").length),0);
+  await click("测试卡片");
+  await click("发送模拟卡");
+  await page.getByText(/飞书已受理，请查看接收账号/).waitFor();
+  assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.op==="sample_card").length),1);
+  await click("运行记录");
+  assert.match(await page.innerText(".deliveryResult"),/实际投递.*消息预览/);
+  await click("运行概览");
   await click("关闭 A → B");
   await click("确认关闭");
   await click("开启 A → B");
@@ -141,7 +162,7 @@ try {
     fullPage: true,
     animations: "disabled",
   });
-  assert.match(await page.innerText(".desk"), /合并简报/);
+  assert.equal(await page.getByLabel("A → B 消息模式").inputValue(),"digest");
   await click("暂停转发");
   await click("恢复转发");
   await click("确认恢复");

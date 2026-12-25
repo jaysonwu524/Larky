@@ -94,6 +94,7 @@ type Stats = {
   gap: boolean;
 };
 export type Entry = {
+  delivery?: string;
   uncovered?: CoverageGap | null;
   scan?: Scan | null;
   incomplete?: number;
@@ -266,6 +267,7 @@ export function usePanel(slots: Slots) {
     value?: number,
     prefs?: Prefs,
     filter?:GroupFilter,
+    expected?: Rule,
   ) {
     if (working) return false;
     setProblem("");
@@ -281,6 +283,7 @@ export function usePanel(slots: Slots) {
         value,
         prefs,
         filter,
+        expected,
       });
       ++seq.current;
       setLive(updated);
@@ -541,6 +544,57 @@ export function confirmForwarding(
   );
 }
 
+export function LiveControls({control, slots, ask, i}: Pick<Props, "control" | "slots" | "ask"> & {i:number}) {
+  const {panel:p, working, edit} = control;
+  const r = p.rules[i], j = dest(i,p);
+  const [status,setStatus] = useState("");
+  useEffect(() => setStatus(""), [i,j,r.enabled,r.mode,r.interval]);
+  if (!r.enabled || p.protected || (p.work != null && !can(i,r,p.work))) return null;
+  const chat = r.dm || r.group;
+  const label = (k:number) => (p.aliases[k] || slots[k]?.name || "账号") + "（" + id(k) + " · " + (slots[k]?.suffix || "") + "）";
+  const route = id(i) + " → " + id(j);
+  const submit = async (op:string, next?:Rule) => {
+    setStatus("");
+    if(await edit(op,i,next,undefined,j,undefined,undefined,r) && op==="sample_card")
+      setStatus("飞书已受理，请查看接收账号的机器人会话。");
+  };
+  function changeMode(mode:Mode) {
+    const apply = () => submit("live_mode",{...r,mode});
+    if(mode==="count") {void apply(); return;}
+    const others = slots.flatMap((x,k)=> x && k!==j && can(i,r,k) ? [label(k)] : []);
+    ask("切换到「"+options[mode][0]+"」？", [
+      label(i)+" → "+label(j),
+      others.length ? "切换工作账号后也可能发送给 "+others.join("、") : "",
+      [r.dm && "真人私聊（含跨企业）",r.group && (r.external ? "已选群聊（含外部成员）" : "已选群聊")].filter(Boolean).join("、"),
+      options[mode][1]+"。仅对确认后的新消息发送摘录，之前的消息只计数。",
+      "摘录会跨账号发送，自动遮盖可能遗漏敏感信息。请确认两边均允许传递。"
+    ].filter(Boolean).join("\n"),"确认切换",apply);
+  }
+  return <div className="liveControls">
+    <div className="row">
+      {chat && <label>内容
+        <select aria-label={route+" 消息模式"} disabled={working || !!r.until}
+          value={r.mode} onChange={e=>changeMode(e.target.value as Mode)}>
+          {(Object.keys(options) as Mode[]).map(key=><option key={key} value={key}>{options[key][0]}</option>)}
+        </select>
+      </label>}
+      <label>检查
+        <select aria-label={route+" 检查间隔"} disabled={working || !!r.until} value={r.interval}
+          onChange={e=>submit("live_interval",{...r,interval:Number(e.target.value)})}>
+          {[15,30,60,120].map(n=><option key={n} value={n}>每 {n} 秒</option>)}
+        </select>
+      </label>
+      {chat && <button className="link" disabled={working} onClick={()=>ask(
+        "发送一张模拟测试卡？",
+        "只向 "+label(j)+" 本人的飞书机器人会话发送一张「"+options[r.mode][0]+"」卡片。使用固定示例，不读取聊天内容，不计入转发统计。同一接收账号每分钟可测试一次。",
+        "发送模拟卡",()=>submit("sample_card")
+      )}>测试卡片</button>}
+    </div>
+    {r.until && <small>24 小时限时提醒固定为每 30 秒计数。</small>}
+    {status && <small role="status">{status}</small>}
+  </div>;
+}
+
 export function Automation({
   control,
   ask,
@@ -700,7 +754,7 @@ export function Automation({
           {active
             ? paused
               ? "已暂停，关闭此方向后可修改。"
-              : "关闭后可编辑。已提交给飞书的提醒无法撤回。"
+              : "运行中可直接调整内容和检查间隔。更改接收人或范围需先关闭。"
             : reason || invalidScope || (pendingRule
               ? (chat ? mode[0] : "日历提醒") + " · 草稿尚未生效，确认开启后只提醒新消息。"
               : "只提醒开启后的新消息。可在下方修改规则。")}
@@ -810,6 +864,7 @@ export function Automation({
           )}
         </div>
       )}
+      {current.enabled && <LiveControls control={control} slots={slots} ask={ask} i={i} />}
       {!active && <div className="presets">
         <strong>快速设置</strong>
         {["仅私聊", "私聊和日历", "外部群提醒", "恢复推荐设置"].map((label,k) =>
@@ -1008,7 +1063,7 @@ export function Automation({
                 )}
             </fieldset>
           )}
-          {chat && (
+          {chat && !current.enabled && (
             <>
               <label className="formatChoice">
                 消息提醒内容

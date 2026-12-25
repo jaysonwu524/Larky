@@ -13,7 +13,7 @@ import {
 } from "@tabler/icons-react";
 import type { Props, Rule } from "./Automation";
 import { letter } from "./model";
-import { can, primary, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
+import { LiveControls, can, primary, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
 import { WorkBar } from "./Workspace";
 const time = (n: number | null) =>
   n ? new Date(n).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
@@ -231,12 +231,12 @@ export function Home({
                 ? [
                     r.dm ? "真人私聊" : "",
                     r.group ? "群消息" + (r.external ? "（含外部成员）" : "") : "",
-                    r.dm || r.group ? mode[r.mode] : "",
+                    !r.enabled || (p.work != null && !can(i,r,p.work)) ? (r.dm || r.group ? mode[r.mode] : "") : "",
                     r.calendar
                       ? "日历提前 " + r.calendar.minutes + " 分钟"
                       : "",
                     r.calendar?.morning != null ? "每日简报" : "",
-                    "每 " + r.interval + " 秒",
+                    !r.enabled || (p.work != null && !can(i,r,p.work)) ? "每 " + r.interval + " 秒" : "",
                     r.verify ? "私聊复核" : "",
                     r.until && (r.enabled || p.paused[i])
                       ? new Date(r.until).toLocaleString("zh-CN", {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}) + " 自动关闭" : "",
@@ -251,6 +251,7 @@ export function Home({
                 <IconChevronRight />
               </button>
             </div>
+            {r.enabled && <LiveControls control={control} slots={slots} ask={ask} i={i} />}
             {(p.held[i] > 0 || p.local[i] > 0) && (
               <div className="row">
                 暂缓 {p.held[i]} 条 · 本机待核对 {p.local[i]} 条
@@ -370,8 +371,8 @@ export function Activity({
   const report = () =>
     copy(
       [
-        "Larky 0.9.10 · 本机诊断",
-        "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态",
+        "Larky 0.9.11 · 本机诊断",
+        "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态 | 卡片内容",
         ...rows.map((e) =>
           [
             new Date(e.at).toISOString(),
@@ -384,6 +385,7 @@ export function Activity({
             scanSummary(e.scan) || "—",
             e.uncovered ? coveragePeriod(e.uncovered, true) : "—",
             e.uncovered ? "超出回看" : e.warning ? "异常" : e.sent ? "飞书已受理" : "状态更新",
+            e.delivery || "—",
           ].join(" | "),
         ),
       ].join("\n"),
@@ -511,6 +513,7 @@ export function Activity({
                   {e.recovered} 条 · 过滤 {e.filtered} 条
                   {!!e.incomplete && <> · 详情待核对 {e.incomplete} 条</>}
                 </small>
+                {e.delivery && <div className="deliveryResult">{e.delivery}</div>}
                 {e.scan && <div><small>{scanSummary(e.scan)}</small></div>}
                 {e.uncovered && <div className="warn">请在飞书核对 {coveragePeriod(e.uncovered)} 的消息，已超出回看范围。</div>}
               </div>

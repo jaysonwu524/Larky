@@ -202,6 +202,9 @@ impl Bridge {
                         .unwrap_or_default()
                 )
                 .unwrap();
+                if !e.delivery.is_empty() {
+                    write!(out, " | {}", e.delivery).unwrap();
+                }
                 if let Some([from, to]) = e.uncovered {
                     write!(out, " | 缺口 {} 至 {}", stamp(from), stamp(to)).unwrap()
                 }
