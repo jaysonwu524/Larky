@@ -764,6 +764,9 @@ pub fn launch(runtime: Runtime) {
         .invoke_handler(tauri::generate_handler![
             operate,
             cancel_login,
+            inspect_application,
+            updates::check_update,
+            updates::open_release,
             prepared_apps,
             check::self_check,
             diagnostics::export_diagnostics,

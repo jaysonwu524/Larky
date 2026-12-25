@@ -84,6 +84,9 @@ export function desktopFixture(empty) {
         if(window.reportFailure) throw "请检查下载文件夹";
         return "Larky-诊断-test.txt";
       }
+      if (cmd === "check_update") return "v0.10.0";
+      if (cmd === "open_release") { window.openedTag = args.tag; return; }
+      if (cmd === "inspect_application") return ["offline_access","search:message"];
       if (cmd === "prepared_apps") return [null, null];
       if (cmd === "controls") {
         if (op === "status") return structuredClone(fake);

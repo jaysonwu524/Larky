@@ -17,6 +17,7 @@ use lifetime::Started;
 mod monitor;
 mod oauth;
 mod quick;
+mod updates;
 mod vault;
 use chrono::{DateTime, Utc};
 use feishu::{Account, Api, App, Counts, Result};
@@ -376,6 +377,36 @@ impl Bridge {
         Ok(())
     }
 }
+fn validate_app(app: &App) -> Result<()> {
+    if !app.id.starts_with("cli_")
+        || !(8..=128).contains(&app.id.len())
+        || !app.id[4..].bytes().all(|b| b.is_ascii_alphanumeric())
+        || app.secret.is_empty()
+        || app.secret.len() > 512
+    {
+        return Err("请核对 App ID 和 App Secret。".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn inspect_application(
+    runtime: State<'_, Runtime>,
+    app: String,
+    secret: String,
+) -> Result<Vec<String>> {
+    let state = runtime.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = App {
+            id: app.trim().into(),
+            secret: secret.trim().into(),
+        };
+        validate_app(&app)?;
+        state.delivery_api()?.scopes(&app, false)
+    })
+    .await
+    .map_err(|_| "检查中断，请重试。".to_string())?
+}
 impl Runtime {
     // Keep browser consent and the token exchange outside the scheduler lock.
     // A slot may have been removed or rebound while the browser was open.
@@ -403,15 +434,7 @@ impl Runtime {
                     (None, None) if i < 2 => b.prepared[i].clone().ok_or("请先提供应用配置。")?,
                     _ => return Err("应用凭据不完整。".into()),
                 };
-                if !app.id.starts_with("cli_")
-                    || app.id.len() < 8
-                    || app.id.len() > 128
-                    || app.secret.is_empty()
-                    || app.secret.len() > 512
-                {
-                    return Err("请核对 App ID 和 App Secret。".into());
-                }
-
+                validate_app(&app)?;
                 (app, false, None)
             } else {
                 let x = b.slots[i]

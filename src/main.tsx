@@ -56,7 +56,9 @@ const scopes = [
 ];
 const native = isTauri();
 import { letter } from "./model";
-import { Workspace, Setup } from "./Workspace";
+import { useUpdates } from "./Updates";
+import { Inspect } from "./Inspect";
+import { Workspace, Setup, bot } from "./Workspace";
 import {
   IconSparkles,
   IconCalendarTime,
@@ -99,6 +101,8 @@ function App() {
     trial = from?.trial,
     res = trial?.result;
   const ctl = usePanel(slots);
+  const updates = useUpdates();
+  const returnAccount = useRef<number | null>(null);
   useEffect(() => {
     if (ctl.panel.trusted)
       setSlots((old) =>
@@ -163,6 +167,7 @@ function App() {
   function change(p: number) {
     clear();
     if (p !== 3) suggest(null);
+    if (p !== 2) returnAccount.current = null;
     if (p !== 1) groupIntent.current = null;
     setPage(p);
     expand(tools.includes(p));
@@ -414,7 +419,7 @@ function App() {
           <nav aria-label="设置与帮助">{[4, 10].map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-              桌面版 · 0.9.8
+            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.9"}
           </div>
         </div>
       </aside>
@@ -560,6 +565,7 @@ function App() {
               )}
               {page === 4 && (
                 <Settings
+                  updates={updates}
                   restored={async () => { await run({ op:"status", index:0 }, "已读取本机连接。"); change(5); }}
                   control={ctl}
                   slots={slots}
@@ -810,8 +816,8 @@ function App() {
               {page === 2 && (
                 <>
                   <div className="setupSteps">
-                    <h2>1　创建自建应用</h2>
-                    <p>在所属企业启用机器人，将自己加入应用可用范围。</p>
+                    <h2>1　创建应用并启用机器人</h2>
+                    <p>选对企业，创建企业自建应用。在「添加应用能力」中添加并启用「机器人」，让它能向你发送提醒卡片。</p>
                     <button
                       className="outline"
                       onClick={() =>
@@ -822,18 +828,26 @@ function App() {
                     </button>
                     <div className="step">
                       <h2>2　登记授权回调地址</h2>
-                      <p>复制到飞书应用的「安全设置」中。</p>
+                      <p>在「安全设置 → 重定向 URL」完整粘贴并保存，保留端口和路径。</p>
                       <Copy text={redirect} copy={copy} />
                     </div>
                     <div className="step">
                       <Setup scopes={scopes} copy={copy} />
+                    </div>
+                    <div className="step">
+                      <h2>4　发布并连接</h2>
+                      <p>在「版本管理与发布」创建版本，把自己加入可用范围。审批通过并发布后，到「凭证与基础信息」复制 App ID 和 App Secret。</p>
                     </div>
                   </div>
                   <div className="row">
                     <small className="grow">
                       密钥只在桌面应用内填写，不要发到聊天中。
                     </small>
-                    <button className="primary" onClick={() => change(0)}>
+                    <button className="primary" onClick={() => {
+                      const account = returnAccount.current;
+                      change(0);
+                      if (account !== null && !slots[account]) connect(account);
+                    }}>
                       返回账号连接 <IconArrowRight />
                     </button>
                   </div>
@@ -883,12 +897,13 @@ function App() {
                 maxLength={512}
               />
             </label>
-            <button type="button" className="link" onClick={() => {close();change(2);}}>
+            <button type="button" className="link" onClick={() => {returnAccount.current = connecting; close(); change(2);}}>
               还没创建应用？查看配置清单 <IconArrowRight />
             </button>
+            <Inspect bot={bot} scopes={scopes} />
             <div className="row safety">
               <IconShieldCheck />
-              仅向飞书官方授权与令牌接口提交。
+              仅提交到飞书。检查权限不会发消息或提交申请。
             </div>
             <footer>
               <button type="button" onClick={close}>

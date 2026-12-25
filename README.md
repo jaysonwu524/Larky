@@ -8,7 +8,7 @@
 
 ## 安装与使用
 
-当前为 0.9.8 内测版。在 [Actions](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) 中选择最新的 main 构建，登录 GitHub 后在 Artifacts 按系统下载 macOS-arm64 或 Windows-x64。两个平台都成功时，可直接下载 Larky 合集，包含安装包、使用说明书和 SHA256SUMS.txt。
+当前为 0.9.9 内测版。在 [Actions](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) 中选择最新的 main 构建，登录 GitHub 后在 Artifacts 按系统下载 macOS-arm64 或 Windows-x64。两个平台都成功时，可直接下载 Larky 合集，包含安装包、使用说明书和 SHA256SUMS.txt。
 
 | 平台 | 安装方式 |
 | --- | --- |
@@ -17,10 +17,12 @@
 
 **从 Lark Bridge 升级**　请先退出旧版。Mac 上如已开登录启动，请先在旧版关闭，安装 Larky 后按需重新开启。两版沿用同一套本机连接和规则，Mac 可能要求重新允许钥匙串访问。请勿同时启动两版。
 
+在「本机设置」点「检查更新」可查看 [GitHub 正式版](https://github.com/jaysonwu524/Larky/releases)。每天自动检查默认关闭。内测构建从 Actions 下载。Mac 首次保存变更时会将旧版飞书连接合并为一条钥匙串记录，迁移后请避免降级。
+
 ## 开始使用
 
 1. 每个企业在[飞书开放平台](https://open.feishu.cn/app)创建自建应用，启用机器人。打开桌面端的「更多工具 → 配置清单」复制权限 JSON，配置回调并发布。详见[权限和回调说明](docs/10-setup-guide.md)。
-2. 在「账号连接」中确认两个身份，可顺手给账号起名。开启时自动检查机器人发送权限，无需接收码。
+2. 在「账号连接」填好凭据后可点「检查基础权限」，复制缺少的权限。分别授权并确认两个身份，可顺手给账号起名。开启时自动检查机器人发送权限，无需接收码。
 3. 核对方向后点「开启 A → B 提醒」。停止后在「运行概览」点击对应方向的「开启 A → B」即可重新开启。已连接用户重启后直接进入「运行概览」。临时离开可点「暂停转发」，回来点「恢复转发」。
 4. 需要群消息时逐群验证并选择范围。日历需要额外授权。可选的 AI 助手使用自行配置的模型，发送材料前请核对预览。
 

@@ -343,7 +343,8 @@ export function Health({ stat:s, enabled, go }: {stat: Stats; enabled: boolean; 
     </div>}
   </div>;
 }
-export function Settings({ control, ask, slots, go, restored }: Props & { restored: () => Promise<void> }) {
+import { Updates, type useUpdates } from "./Updates";
+export function Settings({ control, ask, slots, go, restored, updates }: Props & { updates: ReturnType<typeof useUpdates>; restored: () => Promise<void> }) {
   const { panel: p, edit, working } = control;
   const saved = p.saved || !!p.error;
   const canSave = slots.some(Boolean) && slots.every(x => !x || (x.confirmed && x.renewable));
@@ -364,7 +365,7 @@ export function Settings({ control, ask, slots, go, restored }: Props & { restor
           )}
         </div>
         {p.can_restore && <button className="primary" disabled={working}
-          onClick={()=>ask("恢复已保存的账号？","系统可能逐项请求访问钥匙串。恢复成功后，原来启用且仍有效的规则会继续运行。","恢复连接",async()=>{
+          onClick={()=>ask("恢复已保存的账号？","首次恢复旧版数据时，Mac 可能逐项请求访问钥匙串。恢复成功后，原来启用且仍有效的规则会继续运行。","恢复连接",async()=>{
             if(await edit("restore_saved")) await restored();
           })}>手动恢复连接</button>}
         {p.retryable && <button className="primary" disabled={working || !canSave}
@@ -402,6 +403,7 @@ export function Settings({ control, ask, slots, go, restored }: Props & { restor
           {p.autostart ? "关闭登录启动" : "开启登录启动"}
         </button>
       </section>
+      <Updates state={updates} />
       <section className="row">
         <IconClock />
         <div>

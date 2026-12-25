@@ -362,7 +362,7 @@ export function Activity({
   const report = () =>
     copy(
       [
-        "Larky 0.9.8 · 本机诊断",
+        "Larky 0.9.9 · 本机诊断",
         "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态",
         ...rows.map((e) =>
           [

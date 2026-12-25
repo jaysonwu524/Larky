@@ -332,3 +332,22 @@ nav svg,
   .desk .laneHead .endpoint { max-width: 136px; gap: 5px; }
   .desk .laneHead { gap: 7px; }
 }
+
+.inspect {margin: 3px 0 8px}
+.inspect .link {padding: 4px 0}
+.inspect [aria-live]:not(:empty) {
+  display: grid;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 10px 12px;
+  font-size: 13px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.inspect strong, .inspect summary {color: var(--green)}
+.inspect summary {cursor: pointer}
+.inspect pre {white-space: pre-wrap; max-height: 138px; overflow: auto; font-size: 12px}
+.dailyUpdate {display: flex; gap: 6px; align-items: center; font-size: 13px; margin-top: 10px}
+.dailyUpdate input {width: auto; margin: 0}

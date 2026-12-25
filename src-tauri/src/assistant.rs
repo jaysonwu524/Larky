@@ -258,8 +258,17 @@ pub async fn model(
                 return Err("无法移除旧密钥".into());
             }
             models[index] = Some(p);
-        } else if op == "status" && !SESSION_ONLY && models[index].is_none() {
-            match entry(index)?.get_secret() {
+        } else if matches!(op.as_str(), "status" | "restore")
+            && !SESSION_ONLY
+            && models[index].is_none()
+        {
+            let read = || Ok(entry(index)?.get_secret());
+            let result = if op == "status" {
+                crate::vault::silent(read)?
+            } else {
+                read()?
+            };
+            match result {
                 Ok(raw) => {
                     let mut p: Profile =
                         serde_json::from_slice(&raw).map_err(|_| "模型设置损坏")?;

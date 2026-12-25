@@ -1781,3 +1781,41 @@ fn confirmation_saves_only_valid_account_names() {
     assert!(b.slots[0].as_ref().unwrap().confirmed);
     assert!(h.join().unwrap().is_empty());
 }
+
+#[test]
+fn mac_upgrade_keeps_alias_pause_and_refuses_incomplete_bundle() {
+    let _guard = VAULT_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let path = std::env::temp_dir().join(format!("lark-test-{}", uuid()));
+    let mut old = bound();
+    old.vault.path = Some(path.clone());
+    old.routes[0].alias = "工作".into();
+    start(&mut old, 0, false, Mode::Count);
+    old.save().unwrap();
+    let mut next = Bridge::default();
+    next.load(path.clone()).unwrap();
+    next.routes[0].pause();
+    next.write_storage(true).unwrap();
+    let mark = std::fs::read_to_string(&path).unwrap();
+    assert!(uuid::Uuid::parse_str(mark.strip_prefix("LB9:").unwrap()).is_ok());
+    for i in [0, 1, crate::MAX] {
+        assert!(matches!(
+            crate::vault::entry(i).unwrap().get_secret(),
+            Err(keyring::Error::NoEntry)
+        ));
+    }
+    let mut fresh = Bridge::default();
+    fresh.load(path.clone()).unwrap();
+    assert_eq!(fresh.routes[0].alias, "工作");
+    assert!(!fresh.routes[0].rule.enabled);
+    assert!(fresh.slots[1].as_ref().unwrap().confirmed);
+    fresh.write_storage(true).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), mark);
+    fresh.routes[0].alias = "更新".into();
+    fresh.write_storage(true).unwrap();
+    std::fs::write(&path, mark).unwrap();
+    let mut stale = Bridge::default();
+    assert!(stale.load(path.clone()).is_err());
+    assert!(stale.slots.iter().all(Option::is_none));
+    fresh.forget().unwrap();
+    assert!(!path.exists());
+}

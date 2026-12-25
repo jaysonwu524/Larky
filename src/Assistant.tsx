@@ -153,6 +153,8 @@ export function Assistant({
       {error && (
         <div role="alert" className="banner bad">
           {error}
+          {error === "无法读取模型凭据库" &&
+            <button type="button" className="link" onClick={() => settings("restore")}>手动读取模型配置</button>}
         </div>
       )}
       {info && (

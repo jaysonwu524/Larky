@@ -14,7 +14,7 @@ import { letter, type Account, type Action } from "./model";
 import { Brief, type Entry } from "./Brief";
 import { Assistant } from "./Assistant";
 const calendar = ["calendar:calendar:read", "calendar:calendar.event:read"];
-const bot = "im:message:send_as_bot";
+export const bot = "im:message:send_as_bot";
 type Copy = (s: string) => void;
 const localTime = (n: number) =>
   new Date(n).toLocaleTimeString("zh-CN", {
@@ -105,10 +105,9 @@ export function Setup({ scopes, copy }: { scopes: string[]; copy: Copy }) {
   );
   return (
     <div className="wizard6">
-      <h2>3　导入权限并发布</h2>
+      <h2>3　批量导入权限</h2>
       <p>
-        到「权限管理 → 批量导入/导出」粘贴
-        JSON。核对权限并发布，管理员批准后即可连接。
+        到「权限管理 → 批量导入/导出」粘贴 JSON。只需要消息提醒时保留默认选项。
       </p>
       <div className="chooser">
         <label>

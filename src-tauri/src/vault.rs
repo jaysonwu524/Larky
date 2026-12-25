@@ -41,9 +41,20 @@ mod interaction {
         Ok(None)
     }
 }
+pub(crate) fn silent<T>(action: impl FnOnce() -> Result<T>) -> Result<T> {
+    let _guard = interaction::quiet()?;
+    action()
+}
 const FAILURE: &str = "无法访问系统凭据库。请检查系统权限并保留当前窗口。";
 const PARTS: usize = 12;
-const ENTRIES: usize = (MAX + 1) * PARTS;
+const BUNDLE: usize = (MAX + 1) * PARTS;
+const ENTRIES: usize = BUNDLE + 1;
+const FORMAT: &str = "LB9:";
+#[derive(Serialize, Deserialize)]
+struct Bundle {
+    manifest: Manifest,
+    accounts: std::collections::BTreeMap<usize, serde_json::Value>,
+}
 #[derive(Default)]
 pub struct Vault {
     pub path: Option<PathBuf>,
@@ -119,6 +130,7 @@ fn entry(i: usize) -> Result<Entry> {
         return Err(FAILURE.into());
     }
     let name = match i {
+        BUNDLE => "connections-v3".into(),
         0 => "account-a".into(),
         1 => "account-b".into(),
         _ => format!("part-{i}"),
@@ -217,8 +229,7 @@ impl Bridge {
     }
     pub fn load(&mut self, path: PathBuf) -> Result<()> {
         self.vault.path = Some(path.clone());
-        let _guard = interaction::quiet()?;
-        self.load_inner(path)
+        silent(|| self.load_inner(path))
     }
     pub fn restore_saved(&mut self) -> Result<()> {
         if !self.vault.restore_pending || self.slots.iter().any(Option::is_some) {
@@ -239,19 +250,34 @@ impl Bridge {
             return Ok(());
         }
         let commit = fs::read_to_string(&path).map_err(|_| FAILURE)?;
-        let (meta, manifest_parts): (Manifest, usize) = match read(MAX)? {
-            Some((bytes, n)) => (serde_json::from_slice(&bytes).map_err(|_| FAILURE)?, n),
-            None => (
-                Manifest {
-                    versions: None,
-                    commit: commit.clone(),
-                    members: vec![0, 1],
-                    work: None,
-                    protected: false,
-                    meeting: 0,
-                },
-                0,
-            ),
+        // The marker selects exactly one representation. A missing or corrupt
+        // bundle must never fall back to stale per-account entries.
+        let mut bundled = None;
+        let (meta, manifest_parts): (Manifest, usize) = if commit.starts_with(FORMAT) {
+            let raw = entry(BUNDLE)?.get_secret().map_err(|_| FAILURE)?;
+            let data: Bundle = serde_json::from_slice(&raw).map_err(|_| FAILURE)?;
+            if data.accounts.len() != data.manifest.members.len()
+                || data.manifest.versions.is_some()
+            {
+                return Err(FAILURE.into());
+            }
+            bundled = Some(data.accounts);
+            (data.manifest, 0)
+        } else {
+            match read(MAX)? {
+                Some((bytes, n)) => (serde_json::from_slice(&bytes).map_err(|_| FAILURE)?, n),
+                None => (
+                    Manifest {
+                        versions: None,
+                        commit: commit.clone(),
+                        members: vec![0, 1],
+                        work: None,
+                        protected: false,
+                        meeting: 0,
+                    },
+                    0,
+                ),
+            }
         };
         if commit.is_empty()
             || commit != meta.commit
@@ -283,7 +309,14 @@ impl Bridge {
                 return Err(FAILURE.into());
             }
             let version = meta.versions.as_ref().map_or(&commit, |v| &v[pos]);
-            let (bytes, n) = read(i)?.ok_or(FAILURE)?;
+            let (bytes, n) = if let Some(rows) = &mut bundled {
+                (
+                    serde_json::to_vec(&rows.remove(&i).ok_or(FAILURE)?).map_err(|_| FAILURE)?,
+                    0,
+                )
+            } else {
+                read(i)?.ok_or(FAILURE)?
+            };
             let s: Saved = serde_json::from_slice(&bytes).map_err(|_| FAILURE)?;
             if s.index != i
                 || &s.commit != version
@@ -373,6 +406,9 @@ impl Bridge {
         }
     }
     fn write_pair(&mut self) -> Result<()> {
+        self.write_storage(cfg!(all(target_os = "macos", not(test))))
+    }
+    pub(crate) fn write_storage(&mut self, compact: bool) -> Result<()> {
         let path = self.vault.path.as_ref().ok_or(FAILURE)?;
         let previous = self.vault.snapshot.as_ref();
         if let Some(old) = previous {
@@ -421,6 +457,51 @@ impl Bridge {
         if changes.is_empty() && previous.is_some_and(|p| p.meta == next.meta) {
             return Ok(());
         }
+        if compact {
+            next.commit.insert_str(0, FORMAT);
+            let mut accounts = std::collections::BTreeMap::new();
+            for &i in &members {
+                let mut data = self.stored_slot(i).ok_or(FAILURE)?;
+                data["commit"] = next.commit.clone().into();
+                accounts.insert(i, data);
+                let record = next.slots[i].as_mut().ok_or(FAILURE)?;
+                record.version.clone_from(&next.commit);
+                record.parts = 0;
+            }
+            let manifest = Manifest {
+                members,
+                versions: None,
+                work: self.work,
+                protected: self.protected,
+                meeting: self.meeting,
+                commit: next.commit.clone(),
+            };
+            let bytes = serde_json::to_vec(&Bundle { manifest, accounts }).map_err(|_| FAILURE)?;
+            fs::create_dir_all(path.parent().ok_or(FAILURE)?).map_err(|_| FAILURE)?;
+            self.invalidate()?;
+            entry(BUNDLE)?.set_secret(&bytes).map_err(|_| FAILURE)?;
+            // On first save or retry, retire old records before activating the
+            // bundle. A partial failure leaves no marker to restart old routes.
+            match previous {
+                Some(old) if !old.commit.starts_with(FORMAT) => {
+                    for (i, record) in old.slots.iter().enumerate() {
+                        if let Some(r) = record {
+                            write(i, None, Some(r.parts))?;
+                        }
+                    }
+                    write(MAX, None, Some(old.manifest_parts))?;
+                }
+                None => {
+                    for i in 0..BUNDLE {
+                        clear(i)?;
+                    }
+                }
+                _ => (),
+            }
+            fs::write(path, &next.commit).map_err(|_| FAILURE)?;
+            self.vault.snapshot = Some(next);
+            return Ok(());
+        }
         let meta = Manifest {
             members,
             versions: Some(versions),
@@ -445,7 +526,7 @@ impl Bridge {
         Ok(())
     }
     pub fn save(&mut self) -> Result<()> {
-        let result = interaction::quiet().and_then(|_guard| self.write_pair());
+        let result = silent(|| self.write_pair());
         self.finish_save(result)
     }
     pub fn save_manual(&mut self) -> Result<()> {
@@ -477,7 +558,7 @@ impl Bridge {
         self.vault.enabled = false;
         self.vault.restore_pending = false;
         let mut failed = false;
-        for i in 0..ENTRIES {
+        for i in (0..ENTRIES).rev() {
             if clear(i).is_err() {
                 failed = true;
                 break;
