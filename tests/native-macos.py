@@ -37,17 +37,20 @@ s=s[:a]+'''            let mut b=state.inner.lock().unwrap();
                 for action in 0..6 {
                     let ok=tray.with_inner_tray_icon(move |it|{
                         let m=it.ns_status_item().unwrap().menu(objc2::MainThreadMarker::new().unwrap()).unwrap();
-                        let left=m.itemAtIndex(3).unwrap().submenu().unwrap();
-                        let right=m.itemAtIndex(4).unwrap().submenu().unwrap();
+                        let group=(0..m.numberOfItems()).find(|idx|m.itemAtIndex(*idx).unwrap().title().to_string()=="转发设置").unwrap();
+                        let directions=m.itemAtIndex(group).unwrap().submenu().unwrap();
+                        let left=directions.itemAtIndex(0).unwrap().submenu().unwrap();
+                        let right=directions.itemAtIndex(1).unwrap();
                         let title=m.itemAtIndex(0).unwrap().title().to_string();
                         let lead=left.itemAtIndex(6).unwrap().title().to_string();
-                        let status=m.itemAtIndex(4).unwrap().title().to_string();
+                        let status=right.title().to_string();
                         println!("Native step {action} {title} / {lead} / {status}");
                         match action {
                             0=>left.itemAtIndex(6).unwrap().submenu().unwrap().performActionForItemAtIndex(3),
                             1=>{
                                 if !lead.contains("30") || left.itemAtIndex(6).unwrap().submenu().unwrap().itemAtIndex(3).unwrap().state()!=1 {return false}
-                                right.performActionForItemAtIndex(2);
+                                let pause=(0..m.numberOfItems()).find(|idx|m.itemAtIndex(*idx).unwrap().title().to_string().starts_with("暂停　")).unwrap();
+                                m.performActionForItemAtIndex(pause);
                             }
                             2=>{
                                 if !status.contains("已暂停"){return false}
@@ -70,8 +73,6 @@ s=s[:a]+'''            let mut b=state.inner.lock().unwrap();
                     }
                     if w.is_visible().unwrap()!=(action==2){std::process::exit(13)}
                 }
-                w.eval(r#"document.querySelector('.toolsToggle[aria-expanded="false"]')?.click()"#).unwrap();
-                delay();
                 w.eval(r#"[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='运行记录')?.click()"#).unwrap();
                 delay();
                 w.eval(r#"[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='导出诊断日志')?.click()"#).unwrap();

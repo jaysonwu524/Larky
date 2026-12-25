@@ -1,0 +1,220 @@
+.accountPage .accountTitle {
+  margin: 24px 0 12px;
+}
+.linkedCount {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.accountPage .accountPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(76px, 9vw, 104px) minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+}
+.accountPair .account {
+  grid-row: 1;
+  border-radius: 16px;
+  background: white;
+  box-shadow:
+    0 3px 12px #24354c08,
+    0 1px 2px #15213506;
+}
+.accountPair .account:first-child {
+  grid-column: 1;
+}
+.accountPair .account:nth-child(2) {
+  grid-column: 3;
+}
+.accountPage .account.isNext {
+  border-color: #68b7aa;
+  box-shadow: 0 0 0 3px #0085740d;
+}
+.pairRole,
+.pairConnected {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.pairConnected {
+  margin-left: auto;
+  color: var(--green);
+  gap: 3px;
+}
+.pairRole > svg,
+.pairConnected svg {
+  width: 17px;
+  height: 17px;
+}
+.pairLink {
+  grid-area: 1 / 2;
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-top: 70px;
+  color: var(--green);
+}
+.pairLink::before {
+  content: "";
+  position: absolute;
+  width: 100%;
+  top: 19px;
+  border-top: 1px dashed #9bbdbb;
+}
+.pairLink button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pairLink svg {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: white;
+  color: var(--green);
+}
+.pairLink button:hover svg {
+  background: #ecfaf6;
+  border-color: #68b7aa;
+}
+.accountPage .account,
+.accountPage .account .grow {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.accountPage .flowAvatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.accountPair .account > form.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px 12px;
+  margin-top: 20px;
+}
+.accountActions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.accountActions:empty,
+.accountLinks:empty {
+  display: none;
+}
+.accountPair .accountActions,
+.accountPair .aliasEntry {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.accountList .aliasEntry {
+  flex: 1 0 180px;
+  margin: 0;
+}
+.accountPair .aliasEntry input {
+  width: 100%;
+}
+.accountPair .accountActions button:last-child {
+  flex: 1;
+}
+.accountPair .accountOptions {
+  padding-left: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 16px;
+}
+.accountPair .accountOptions > summary {
+  width: 100%;
+  justify-content: space-between;
+}
+.accountPair .alias input {
+  flex: 1;
+  min-width: 96px;
+}
+.accountPair .alias small {
+  flex-basis: 100%;
+}
+.accountPair .chooser {
+  flex-wrap: wrap;
+}
+.accountPage .account .accountMeta {
+  margin-top: 12px;
+}
+.accountPage .quickStart,
+.connectTip {
+  margin: 24px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 14px;
+}
+.connectTip {
+  background: #f5f8fa;
+  font-size: 14px;
+}
+.connectTip p {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.connectTip button,
+.quickStart button {
+  flex: none;
+}
+.quickStart h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+}
+.quickStart h2 svg {
+  flex: none;
+  color: var(--green);
+  width: 20px;
+}
+.accountPage .quickStart .grow {
+  min-width: 0;
+}
+.accountPage .safety {
+  align-items: flex-start;
+}
+@media (max-width: 960px), (max-height: 680px) {
+  .accountPage .accountTitle {
+    margin: 14px 0 10px;
+  }
+  .accountPage .accountPair .account {
+    padding: 15px;
+  }
+  .accountPair .account > form.row {
+    gap: 14px 10px;
+    margin-top: 14px;
+  }
+  .pairLink {
+    margin-top: 56px;
+  }
+  .accountPage .quickStart,
+  .connectTip {
+    margin-top: 16px;
+    padding: 14px;
+    gap: 6px;
+  }
+  .accountPage .quickStart .link {
+    padding-inline: 6px;
+  }
+  .accountPage .safety {
+    margin-top: 10px;
+  }
+}

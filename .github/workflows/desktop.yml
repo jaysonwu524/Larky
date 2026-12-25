@@ -34,6 +34,7 @@ jobs:
           path: docs/guide.pdf
           if-no-files-found: error
       - run: npm run test:ui
+      - run: node tests/trial.mjs
 
   package:
     name: Package ${{ matrix.platform }}
@@ -93,12 +94,12 @@ jobs:
           cargo build --release --locked --target x86_64-pc-windows-gnu --features custom-protocol --manifest-path src-tauri/Cargo.toml
           makensis -V2 packaging/windows.nsi
           python3 packaging/verify.py --only windows
+      - name: Prepare platform trial files
+        run: python3 packaging/trial.py ${{ matrix.platform }} --stage trial
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.platform }}
-          path: |
-            artifacts/*.dmg
-            artifacts/*.exe
+          path: trial/
           if-no-files-found: error
           compression-level: 0
 
@@ -113,16 +114,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
-          merge-multiple: true
-      - name: Check release set
+          path: downloads
+      - name: Check both trial packages and combine verified files
         run: |
-          version=$(node -p "require('./package.json').version")
+          python3 packaging/trial.py combined --inputs downloads --stage artifacts
           cd artifacts
-          test -s "Larky $version macOS arm64.dmg"
-          test -s "Larky $version Windows x64 Setup.exe"
-          mv guide.pdf "Larky $version 使用说明书.pdf"
-          sha256sum *.dmg *.exe *.pdf > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

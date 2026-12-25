@@ -13,6 +13,7 @@ import { type Props, type Prefs, can } from "./Automation";
 import { letter, type Account, type Action } from "./model";
 import { Brief, type Entry } from "./Brief";
 import { Assistant } from "./Assistant";
+import { Avatar } from "./Home";
 const calendar = ["calendar:calendar:read", "calendar:calendar.event:read"];
 export const bot = "im:message:send_as_bot";
 type Copy = (s: string) => void;
@@ -22,7 +23,7 @@ const localTime = (n: number) =>
     minute: "2-digit",
     hour12: false,
   });
-export function WorkBar({ control, slots }: Pick<Props, "control" | "slots">) {
+export function WorkBar({ control }: Pick<Props, "control">) {
   const { panel: p, edit, working } = control;
   const on = p.meeting > Date.now();
   const [, update] = useState(0);
@@ -34,31 +35,6 @@ export function WorkBar({ control, slots }: Pick<Props, "control" | "slots">) {
   }, [on]);
   return (
     <div className="panel6 tools6">
-      <label>
-        工作账号
-        <select
-          disabled={working}
-          aria-label="工作账号"
-          value={p.work ?? 10}
-          onChange={(e) =>
-            edit("work", 0, undefined, undefined, +e.target.value)
-          }
-        >
-          <option value={10}>按各方向设置</option>
-          {slots.map((s, k) => (
-            <option
-              key={k}
-              value={k}
-              disabled={
-                !s?.verified ||
-                !p.rules.some((r, i) => r.enabled && can(i, r, k))
-              }
-            >
-              我在用 {letter(k)} · {p.aliases[k] || s?.name || "未连接"}
-            </option>
-          ))}
-        </select>
-      </label>
       <label>
         {on ? "会议至 " + localTime(p.meeting) : "会议模式"}
         <select
@@ -89,7 +65,7 @@ export function WorkBar({ control, slots }: Pick<Props, "control" | "slots">) {
       <small>
         {on
           ? "会中仅即时推送重点消息和日历。会后复核后汇总。"
-          : "工作账号只接收已允许的方向。会议模式暂缓普通消息，屏幕保护隐藏界面和新提醒的正文。"}
+          : "会议模式暂缓普通消息，屏幕保护隐藏界面和新提醒的正文。"}
       </small>
     </div>
   );
@@ -203,15 +179,22 @@ export function AccountPermissions({
     </details>
   );
 }
-type Area = Props & { copy: Copy; page: number; choose: (i: number) => void };
-export function Workspace(props: Area) {
+type Area = Props & {
+  authorizeCalendar: (k: number) => void;
+  copy: Copy;
+  page: number;
+  choose: (i: number) => void;
+};
+export function Workspace(props: Area & { summarySource: number | null }) {
   const { slots, control, page } = props;
   const [entries, update] = useState<Entry[]>([]);
   const [i, set] = useState(() =>
-    Math.max(
-      0,
-      slots.findIndex((s) => s?.confirmed),
-    ),
+    props.summarySource != null && slots[props.summarySource]?.confirmed
+      ? props.summarySource
+      : Math.max(
+          0,
+          slots.findIndex((s) => s?.confirmed),
+        ),
   );
   if (page === 10) return <Help go={props.go} />;
   if (page === 8) return <Planner {...props} />;
@@ -222,12 +205,13 @@ export function Workspace(props: Area) {
       </button>
     );
   return (
-    <div className="suite">
-      <div className="chooser">
+    <div className={page === 7 ? "suite assistantPage" : "suite"}>
+      <div className={page === 7 ? "chooser accountPicker" : "chooser"}>
         {slots.map(
           (s, k) =>
             s?.confirmed && (
               <button key={k} aria-pressed={k === i} onClick={() => set(k)}>
+                {page === 7 && <Avatar i={k} />}
                 {letter(k)}　{control.panel.aliases[k] || s.name}
               </button>
             ),
@@ -235,8 +219,15 @@ export function Workspace(props: Area) {
       </div>
       {page === 7 ? (
         <>
+          <Assistant
+            startSummary={props.summarySource === i}
+            key={i}
+            {...props}
+            index={i}
+            entries={entries}
+            update={update}
+          />
           <Brief entries={entries} update={update} copy={props.copy} />
-          <Assistant key={i} {...props} index={i} entries={entries} update={update} />
         </>
       ) : (
         <Review key={i} {...props} i={i} />
@@ -492,9 +483,9 @@ export function free(
   }
   return result.slice(0, 3);
 }
-function Planner({ slots, control, copy, go }: Area) {
+function Planner({ slots, control, copy, go, authorizeCalendar }: Area) {
   const [indices, pick] = useState(() =>
-    slots.flatMap((s, k) => (s?.calendar ? [k] : [])),
+    slots.flatMap((s, k) => (s?.confirmed && s.calendar ? [k] : [])),
   );
   const [length, minutes] = useState(30),
     [gap, buffer] = useState(false),
@@ -545,98 +536,143 @@ function Planner({ slots, control, copy, go }: Area) {
       : [];
   const fmt = (n: number) => localTime(n * 1000);
   const names = (i: number) => control.panel.aliases[i] || slots[i]?.name;
+  const position = (s: number, e: number) =>
+    res
+      ? {
+          left: (100 * (s - res.lo)) / (res.hi - res.lo) + "%",
+          width: (100 * (e - s)) / (res.hi - res.lo) + "%",
+        }
+      : {};
+  const label = (i: number) => letter(i) + " · " + (names(i) || "未连接");
+  const reset = () => {
+    set(null);
+    error("");
+  };
   return (
-    <div className="suite">
-      <div className="panel6">
-        <h2>选择主日历</h2>
-        <p>
-          点「查找空档」读取一次忙闲时间，包含待确认的忙碌日程。结果只在本机显示，不开启转发。
-        </p>
-        <fieldset disabled={busy}>
-          <div className="chooser">
-            {slots.map((x, k) => (
+    <div className="suite plannerPage">
+      <fieldset disabled={busy}>
+        <div className="row">
+          <h2 className="grow">对比主日历</h2>
+          <small>已选 {indices.length} 个账号</small>
+        </div>
+        <div className="chooser accountPicker">
+          {slots.map((x, k) =>
+            x?.confirmed && x.calendar ? (
               <label key={k}>
+                <Avatar i={k} />
+                {label(k)}
                 <input
                   type="checkbox"
-                  disabled={!x?.calendar}
                   checked={indices.includes(k)}
                   onChange={(e) => {
-                    set(null);
+                    reset();
                     pick(
                       e.target.checked
                         ? [...indices, k]
-                        : indices.filter((i) => i !== k),
+                        : indices.filter((n) => n !== k),
                     );
                   }}
                 />
-                {letter(k)} · {names(k) || "未连接"}
-                {!x?.calendar && "（未授权）"}
               </label>
+            ) : (
+              <button
+                key={k}
+                className="missingCalendar"
+                onClick={() => (x?.confirmed ? authorizeCalendar(k) : go(0))}
+              >
+                <Avatar i={k} />
+                {label(k)}
+                <span>{x?.confirmed ? "授权日历" : "去连接"}</span>
+                <IconArrowRight />
+              </button>
+            ),
+          )}
+        </div>
+        <div className="planControls">
+          <div role="group" aria-label="工作日" className="segments">
+            {["今天", "明天"].map((v, k) => (
+              <button
+                key={v}
+                aria-pressed={day === k}
+                onClick={() => {
+                  if (day !== k) {
+                    tomorrow(k);
+                    reset();
+                  }
+                }}
+              >
+                {v}
+              </button>
             ))}
           </div>
-          <div className="chooser">
-            <select
-              aria-label="工作日"
-              value={day}
-              onChange={(e) => {
-                tomorrow(+e.target.value);
-                set(null);
-              }}
-            >
-              <option value={0}>今天 09:00–18:00</option>
-              <option value={1}>明天 09:00–18:00</option>
-            </select>
-            <select
-              aria-label="空档长度"
-              value={length}
-              onChange={(e) => minutes(+e.target.value)}
-            >
-              {[30, 45, 60].map((n) => (
-                <option key={n} value={n}>
-                  至少 {n} 分钟
-                </option>
-              ))}
-            </select>
-            <label>
-              <input
-                type="checkbox"
-                checked={gap}
-                onChange={(e) => buffer(e.target.checked)}
-              />
-              会前后留 10 分钟
-            </label>
-            <button
-              className="primary"
-              disabled={!indices.length}
-              onClick={query}
-            >
-              <IconCalendarTime />
-              {busy ? "正在读取…" : "查找空档"}
-            </button>
-          </div>
-        </fieldset>
-        {!indices.length &&
-          (slots.some((x) => x?.calendar) ? (
-            <p role="status">
-              请至少勾选一个日历。选择多个账号可找出共同空档。
-            </p>
-          ) : (
-            <p>
-              请先在账号连接中授权要比较的主日历。
-              <button className="link" onClick={() => go(0)}>
-                授权只读日历
+          <div role="group" aria-label="最短空档" className="segments">
+            {[30, 45, 60].map((n) => (
+              <button
+                key={n}
+                aria-pressed={length === n}
+                onClick={() => minutes(n)}
+              >
+                {n} 分钟
               </button>
-            </p>
-          ))}
-        {err && <p className="warn">{err} 空档未确认。</p>}
-      </div>
-      {res && (
-        <div className="panel6">
-          <h2>忙闲对照</h2>
+            ))}
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={gap}
+              onChange={(e) => buffer(e.target.checked)}
+            />
+            会前后留 10 分钟
+          </label>
+          <button
+            className="primary"
+            disabled={!indices.length}
+            onClick={query}
+          >
+            <IconCalendarTime />
+            {busy ? "正在读取…" : res ? "重新查询" : "查找空档"}
+          </button>
+        </div>
+      </fieldset>
+      <small role="status">
+        {!indices.length
+          ? "请先选择一个已授权的主日历。"
+          : "按本机时间 09:00–18:00 查找至少 " +
+            length +
+            " 分钟的空档，待确认的忙碌日程也会计入。"}
+      </small>
+      {err && (
+        <p role="alert" className="warn">
+          {err} 空档未确认。
+        </p>
+      )}
+      {!res && !busy && !err && indices.length > 0 && (
+        <div className="planEmpty">
+          <IconCalendarTime />
+          <h2>查看{day ? "明天" : "今天"}的可用时间</h2>
           <p>
-            {new Date(res.lo * 1000).toLocaleDateString()} ·
-            色块为忙碌时段，空白为空闲。按本机时间展示，结果保留 3 分钟。
+            点击「查找空档」后读取一次忙闲时间。结果仅在本机显示，可复制给同事。
           </p>
+        </div>
+      )}
+      {stale && (
+        <p role="status" className="warn">
+          结果已超过 3 分钟，请重新查询。
+        </p>
+      )}
+      {res && !stale && (
+        <div className="panel6 planResult">
+          <div className="row">
+            <h2 className="grow">
+              {new Date(res.lo * 1000).toLocaleDateString("zh-CN", {
+                month: "long",
+                day: "numeric",
+                weekday: "short",
+              })}{" "}
+              · 忙闲对照
+            </h2>
+            <small>色块为忙碌时间 · 结果保留 3 分钟</small>
+          </div>
           <div className="timeline">
             <div></div>
             <div className="ticks">
@@ -646,9 +682,7 @@ function Planner({ slots, control, copy, go }: Area) {
             </div>
             {indices.map((i) => (
               <div className="calrow" key={i}>
-                <span>
-                  {letter(i)} · {names(i)}
-                </span>
+                <span title={label(i)}>{label(i)}</span>
                 <div
                   className="track"
                   role="img"
@@ -668,27 +702,39 @@ function Planner({ slots, control, copy, go }: Area) {
                         className={"block6 c" + (i % 3)}
                         key={k}
                         title={fmt(s) + " – " + fmt(e)}
-                        style={{
-                          left: (100 * (s - res.lo)) / (res.hi - res.lo) + "%",
-                          width: (100 * (e - s)) / (res.hi - res.lo) + "%",
-                        }}
+                        style={position(s, e)}
                       />
                     ))}
                 </div>
               </div>
             ))}
+            <div className="calrow availableTrack">
+              <span>可用时段</span>
+              <div className="track" aria-hidden="true">
+                {times.map(([s, e]) => (
+                  <div
+                    className="block6"
+                    key={s}
+                    title={fmt(s) + " – " + fmt(e)}
+                    style={position(s, e)}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
-          <p>
-            {res.rows.some(([i, s, e]) =>
-              res.rows.some(([j, a, b]) => i !== j && a < e && s < b),
-            )
-              ? "存在跨账号重叠，可能为同一场会议。"
-              : "未发现跨账号重叠。"}
-          </p>
-          <h3>可用时段 · 本机时间</h3>
-          {stale ? (
-            <p className="warn">结果已超过 3 分钟，请重新查询。</p>
-          ) : times.length ? (
+          {indices.length > 1 && (
+            <p>
+              {res.rows.some(([i, s, e]) =>
+                res.rows.some(([j, a, b]) => i !== j && a < e && s < b),
+              )
+                ? "存在跨账号重叠，可能为同一场会议。"
+                : "未发现跨账号重叠。"}
+            </p>
+          )}
+          <h3>
+            可用时段 <small>按时间顺序，最多显示 3 段</small>
+          </h3>
+          {times.length ? (
             times.map(([s, e]) => (
               <div className="row free6" key={s}>
                 <b className="grow">

@@ -1,0 +1,828 @@
+/* Shared desktop chrome */
+.window {
+  --ink: #182538;
+  --muted: #58687b;
+  --line: #e2e8ed;
+  --green: #007569;
+  color: var(--ink);
+  background: #fff;
+}
+.window aside {
+  background: #f5f7fa;
+  border-color: #e5e9ee;
+  padding-inline: 14px;
+  overflow-y: auto;
+}
+.window .brand {
+  gap: 10px;
+  color: #152438;
+  font-weight: 730;
+  letter-spacing: -1px;
+}
+.window .brand .logo {
+  width: 34px;
+  height: 34px;
+}
+.window nav button,
+.window .foot .stopAll {
+  font-weight: 500;
+  gap: 11px;
+  color: #465468;
+  border-radius: 10px;
+}
+.window nav button:hover,
+.window .foot .stopAll:hover {
+  background: #e9edf2;
+}
+.window nav .active,
+.window nav .active:hover {
+  color: #006d61;
+  background: #ddf2ec;
+  font-weight: 620;
+}
+.window nav svg,
+.window .foot svg {
+  stroke-width: 1.75;
+}
+.window .foot .stopAll {
+  color: #96523f;
+  font-size: 13px;
+}
+.window .version {
+  font-size: 12px;
+  color: #607086;
+}
+.window .version svg {
+  width: 16px;
+  height: 16px;
+}
+.window header h1 {
+  font-weight: 680;
+  letter-spacing: -0.65px;
+  font-size: 24px;
+}
+.window .headerTools .mode {
+  border-radius: 24px;
+  padding: 5px 12px;
+  font-weight: 520;
+}
+.window .mode:not(.idle, .amber) {
+  color: #006c55;
+  background: #e4f7ef;
+}
+.window .mode:not(.idle, .amber) i {
+  background: #0aa577;
+  box-shadow: 0 0 0 3px #ccf0e3;
+}
+.window .mode.idle {
+  background: #f1f4f8;
+  color: #526375;
+}
+.window .showGuide {
+  color: var(--muted);
+  font-weight: 480;
+}
+.overviewPage header {
+  align-items: center;
+  margin-bottom: 26px;
+}
+.desk {
+  --route: #169f8e;
+  --rest: #a7b6c4;
+  --frame: 1px solid var(--line);
+  --lift: 0 2px 3px #20355305, 0 6px 18px #20355305;
+}
+.desk button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.desk button svg,
+.desk summary svg,
+.flowFoot svg,
+.flowHead svg {
+  width: 17px;
+  height: 17px;
+}
+.flowCaption,
+.flowChoices,
+.flowHead,
+.flowBulk,
+.flowFoot,
+.flowSetup,
+.flowUtilities,
+.flowIdentity small,
+.flowNode,
+.flowHead h2,
+.flowUtilities summary {
+  display: flex;
+  align-items: center;
+}
+.flowCaption {
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.flowCaption h2 {
+  font-weight: 570;
+  font-size: 14px;
+}
+.flowCaption button {
+  color: var(--green);
+  font-size: 13px;
+  padding: 5px 8px;
+  gap: 4px;
+}
+.flowChoices {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.flowChoices button {
+  height: 43px;
+  padding: 0 13px 0 8px;
+  gap: 8px;
+  font-size: 13px;
+  background: #fff;
+  border: var(--frame);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px #24354b06;
+}
+.flowChoices button:hover {
+  background: #f8fafc;
+  border-color: #b8c5cf;
+}
+.flowChoices button:first-child {
+  color: var(--muted);
+  padding: 0 13px;
+}
+.flowChoices button[aria-pressed="true"] {
+  background: #f0fcf8;
+  border-color: #2da393;
+  color: #006554;
+  box-shadow: 0 0 0 2px #e0f4ee;
+}
+.flowChoices button[aria-pressed="true"] > svg:last-child {
+  stroke-width: 2.5;
+}
+.flowChoices button > span:not(.flowAvatar) {
+  max-width: 138px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.flowChoices button small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+.flowSetup {
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 13px;
+  gap: 8px;
+}
+.flowAvatar {
+  --a: #528dfb;
+  --b: #2b5cdb;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 26px;
+  height: 26px;
+  color: white;
+  border-radius: 8px;
+  background: linear-gradient(145deg, var(--a), var(--b));
+  box-shadow:
+    inset 0 1px 1px #ffffff45,
+    inset 0 -1px 2px #1323461f;
+  flex: none;
+}
+.flowAvatar[data-tone="1"] {
+  --a: #18bba8;
+  --b: #00756f;
+}
+.flowAvatar[data-tone="2"] {
+  --a: #9d87ef;
+  --b: #6640c3;
+}
+.flowAvatar[data-tone="3"] {
+  --a: #ec9956;
+  --b: #b85824;
+}
+.flowAvatar[data-tone="4"] {
+  --a: #75ae57;
+  --b: #3b763c;
+}
+.flowAvatar[data-tone="5"] {
+  --a: #db78a2;
+  --b: #ad3064;
+}
+.flowAvatar[data-tone="6"] {
+  --a: #5097be;
+  --b: #23507d;
+}
+.flowAvatar[data-tone="7"] {
+  --a: #7793aa;
+  --b: #37485e;
+}
+.flowAvatar[data-tone="8"] {
+  --a: #eca52c;
+  --b: #bb6517;
+}
+.flowAvatar[data-tone="9"] {
+  --a: #8a79be;
+  --b: #4c4279;
+}
+.flowAvatar svg {
+  width: 65%;
+  height: 65%;
+  stroke-width: 1.8;
+}
+.flowBoard {
+  margin: 24px 0 18px;
+  border: var(--frame);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--lift);
+  overflow: clip;
+}
+.flowHead {
+  min-height: 60px;
+  padding: 12px 21px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-bottom: var(--frame);
+}
+.flowHead h2 {
+  font-size: 15px;
+  font-weight: 620;
+  gap: 9px;
+}
+.flowHead h2 svg {
+  color: var(--green);
+  width: 19px;
+  height: 19px;
+}
+.flowHead > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.flowBulk {
+  margin-left: auto;
+  gap: 7px;
+}
+.flowBulk button.outline {
+  min-height: 31px;
+  border-radius: 9px;
+  border: var(--frame);
+  color: #36465a;
+  font-size: 12px;
+  padding: 4px 10px;
+  gap: 5px;
+  box-shadow: 0 1px 2px #25324a08;
+}
+.flowBulk button svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+.flowCanvas {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#dfe6ed 0.85px, transparent 1px);
+  background-size: 16px 16px;
+  padding: 0 24px;
+}
+.flowGroup + .flowGroup {
+  border-top: var(--frame);
+}
+.flowMap {
+  --node: clamp(150px, 16.6vw, 188px);
+  --join: clamp(80px, 10.6vw, 128px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--join) var(--node);
+  align-items: center;
+  padding: 25px 0;
+}
+.singleFlow:only-of-type {
+  min-height: 232px;
+}
+.flowGroup:not(:only-child) .flowMap {
+  min-height: 0;
+  padding: 7px 0;
+}
+.desk .lane.flowLane {
+  height: 120px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: var(--node) minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+.flowNode {
+  position: relative;
+  gap: 11px;
+  padding: 15px 14px;
+  border: 1px solid #dfe5eb;
+  background: white;
+  border-radius: 15px;
+  box-shadow:
+    0 2px 4px #203e6207,
+    0 6px 13px #23375b07;
+  min-width: 0;
+}
+.flowNode .flowAvatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.flowNode .flowAvatar svg {
+  width: 26px;
+  height: 26px;
+}
+.flowIdentity {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.flowIdentity b {
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 640;
+}
+.flowIdentity small {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0;
+  background: none;
+  white-space: nowrap;
+}
+.flowIdentity .good {
+  color: #00715e;
+}
+.flowIdentity .warn {
+  color: #984414;
+}
+.flowIdentity i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9eaab6;
+}
+.flowIdentity .good i {
+  background: #0fa983;
+}
+.flowIdentity .warn i {
+  background: #d8822c;
+}
+.flowIdentity small svg {
+  width: 14px;
+  height: 14px;
+}
+.flowNode.target.receiving {
+  border-color: #87c9bc;
+  box-shadow:
+    0 0 0 4px #e0f4ee,
+    0 5px 16px #00816b0e;
+}
+.flowNode.target.receiving small {
+  color: #00715e;
+}
+.flowJoin {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+  display: block;
+}
+.flowWire {
+  height: 110px;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.singleFlow .wireHit span,
+.singleFlow .wireHit small,
+.singleFlow .wireAction {
+  margin-left: min(var(--join), 30%);
+}
+.flowWire::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  width: 100%;
+  border-top: 2px dashed var(--rest);
+}
+.connected .flowWire::before {
+  border-top: 2px solid var(--route);
+}
+.flowWire:after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px white;
+  border-radius: 50%;
+  background: var(--rest);
+  pointer-events: none;
+}
+.connected .flowWire:after {
+  background: var(--route);
+}
+.flowWire .wireHit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  gap: 4px;
+  display: flex;
+  align-items: center;
+  color: #415267;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 520;
+}
+.wireHit span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 7px;
+}
+.wireHit:hover,
+.wireHit:focus-visible {
+  background: transparent;
+}
+.wireHit:hover span,
+.wireHit[aria-expanded="true"] span {
+  color: var(--green);
+  background: #e1f3ee;
+}
+.wireHit::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 76px;
+}
+.wireHit small {
+  position: absolute;
+  top: 82px;
+  font-weight: 400;
+}
+.wireHit span svg {
+  width: 14px;
+  height: 14px;
+}
+.wireHit[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.wireAction {
+  position: relative;
+  background: #fff;
+  border-radius: 30px;
+  box-shadow: 0 2px 5px #1a395410;
+}
+.wireAction button {
+  border-radius: 30px;
+  font-size: 13px;
+  gap: 5px;
+  padding: 6px 14px;
+  min-height: 33px;
+}
+.wireAction .flowPause {
+  border: 1px solid #a6d6cd;
+  color: #006959;
+}
+.wireAction .flowPause:hover {
+  background: #e6f7f3;
+}
+.wireAction button svg {
+  height: 14px;
+  width: 14px;
+  fill: currentColor;
+}
+.flowExtra {
+  border-top: var(--frame);
+}
+.flowExtra > button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 21px;
+  width: 100%;
+  border-radius: 0;
+  color: #405366;
+  font-size: 13px;
+}
+.flowExtra > button:hover,
+.flowUtilities button:hover,
+.flowUtilities summary:hover {
+  background: #f5f8fa;
+}
+.flowExtra > button span {
+  background: #eff3f7;
+  padding: 0 6px;
+  color: var(--muted);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.flowExtra > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.flowUtilities {
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.desk .moreControls {
+  background: none;
+  padding: 0;
+  min-width: 0;
+}
+.desk .moreControls[open] {
+  width: 100%;
+}
+.flowUtilities summary {
+  cursor: pointer;
+  padding: 9px 10px;
+  border-radius: 9px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #485b70;
+  list-style: none;
+}
+.flowUtilities summary::-webkit-details-marker {
+  display: none;
+}
+.flowUtilities svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+.flowUtilities details[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.flowFoot {
+  margin: 17px 9px 0;
+  gap: 7px;
+  color: #607086;
+  font-size: 12px;
+}
+.flowFoot svg {
+  width: 15px;
+  height: 15px;
+}
+.flowDetail,
+.flowAlert {
+  background: white;
+  padding: 14px 19px;
+  border: var(--frame);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.flowGroup:has(.flowDetail, .flowAlert) {
+  padding-bottom: 17px;
+}
+.flowDetail h3 {
+  min-width: 0;
+}
+.flowDetail .link {
+  font-size: 13px;
+  padding: 4px;
+  min-height: 25px;
+}
+.flowDetail .liveControls {
+  padding-block: 10px;
+  margin: 8px 0;
+  border-block: var(--frame);
+}
+@media (max-width: 960px) {
+  .flowCanvas {
+    padding-inline: 14px;
+  }
+  .flowMap {
+    --node: 145px;
+    --join: 72px;
+    padding: 13px 0;
+  }
+  .flowNode {
+    padding: 13px 10px;
+    gap: 8px;
+  }
+  .flowNode .flowAvatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .flowNode .flowAvatar svg {
+    width: 23px;
+    height: 23px;
+  }
+  .flowIdentity b {
+    font-size: 14px;
+  }
+  .flowHead {
+    padding: 10px 14px;
+    min-height: 52px;
+  }
+  .flowChoices {
+    gap: 7px;
+  }
+  .flowChoices button {
+    font-size: 13px;
+    gap: 6px;
+    padding: 0 9px 0 6px;
+    height: 39px;
+  }
+  .flowChoices button > span:not(.flowAvatar) {
+    max-width: 90px;
+  }
+  .flowBulk button.outline {
+    padding-inline: 7px;
+  }
+}
+@media (max-height: 710px) {
+  .overviewPage header {
+    margin-bottom: 15px;
+  }
+  .flowBoard {
+    margin: 17px 0 9px;
+  }
+  .flowFoot {
+    margin-top: 9px;
+  }
+  .singleFlow:only-of-type {
+    min-height: 185px;
+  }
+  .flowGroup:not(:only-child) .flowMap {
+    min-height: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flowNode,
+  .desk button,
+  .wireHit span,
+  .wireHit svg,
+  .flowExtra > button svg {
+    transition:
+      background-color 0.15s ease,
+      box-shadow 0.18s ease,
+      border-color 0.15s ease,
+      transform 0.15s ease;
+  }
+  .flowDetail {
+    animation: flowAppear 0.18s ease-out;
+  }
+  @keyframes flowAppear {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Infrequent actions stay beside the task they support. */
+.pageHeading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pageHeading h1 {
+  margin-right: 10px;
+}
+.pageHeading .pageAction {
+  padding: 5px 8px;
+  gap: 5px;
+  color: var(--green);
+  font-size: 13px;
+  min-height: 30px;
+}
+.pageAction svg {
+  width: 16px;
+  height: 16px;
+}
+.window aside > nav > button:nth-child(3) {
+  margin-top: 14px;
+  position: relative;
+}
+.window aside > nav > button:nth-child(3)::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 12px;
+  right: 12px;
+  border-top: 1px solid var(--line);
+}
+.window .foot nav {
+  margin-top: 10px;
+}
+@media (max-width: 960px) {
+  .pageHeading h1 {
+    margin-right: 3px;
+  }
+  .pageHeading .pageAction {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}
+.inlineRule {
+  margin: 12px 0 0;
+  min-width: 0;
+}
+.inlineScope,
+.inlineOptions,
+.inlineFeedback,
+.changeScope,
+.inlineGroups {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.inlineScope label,
+.inlineOptions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 13px;
+  margin: 0;
+  font-weight: 500;
+}
+.inlineScope label {
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+.inlineScope label:has(:checked) {
+  background: #edf9f6;
+  color: #006758;
+  border-color: #a4d8cc;
+}
+.inlineScope input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.inlineScope svg {
+  width: 16px;
+  height: 16px;
+}
+.inlineOptions:not(:empty) {
+  margin: 15px 0 7px;
+  gap: 10px 20px;
+}
+.inlineOptions select {
+  width: auto;
+  margin: 0;
+  min-width: 95px;
+  padding: 6px 20px 6px 9px;
+  font-size: 13px;
+}
+.inlineOptions label {
+  color: var(--muted);
+  cursor: default;
+}
+.inlineOptions select {
+  color: var(--ink);
+}
+.inlineFeedback,
+.changeScope {
+  margin-top: 10px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.inlineGroups,
+.flowStats {
+  margin-top: 10px;
+}
+.inlineFeedback small {
+  flex: 1;
+  min-width: 190px;
+}
+.flowDetail .changeScope .link {
+  color: #9a482f;
+}
+.flowDetail .row h3 {
+  overflow-wrap: anywhere;
+}
+.flowDetail .row > button:last-child {
+  padding: 6px;
+}

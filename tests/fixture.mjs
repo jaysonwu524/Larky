@@ -261,7 +261,7 @@ export function desktopFixture(empty) {
           config: {
             model: "本机模型",
             endpoint: "http://127.0.0.1:11434/v1/chat/completions",
-            limit: 20,
+            limit: 20, max_tokens: 1200, timeout: 45, rate: 0, remember: false, key: "",
           },
           revision: "test",
           usage: { calls: 0, tokens: 0, cost: 0 },

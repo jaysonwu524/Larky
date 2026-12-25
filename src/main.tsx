@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
   IconUsers,
+  IconPlayerStop,
   IconArrowsRightLeft,
   IconListCheck,
-  IconChevronDown,
+  IconArrowLeft,
   IconArrowRight,
   IconCopy,
   IconCircleCheck,
@@ -20,7 +21,7 @@ import {
 } from "@tabler/icons-react";
 import { type Action, type Slots } from "./model";
 import "./style.css";
-import { Automation, Settings, usePanel, type Rule } from "./Automation";
+import { Automation, Settings, usePanel, can, type Rule } from "./Automation";
 import { Home, Activity, LocalCheck } from "./Home";
 import {
   IconAdjustments,
@@ -32,7 +33,22 @@ import { labels, descriptions, PageGuide } from "./Guide";
 import "./experience.css";
 import { Accounts } from "./Accounts";
 import "./simple.css";
-const tools = [9, 8, 7, 6, 1, 2];
+import "./flow.css";
+import "./connection.css";
+import "./rules.css";
+import "./tools.css";
+import "./finish.css";
+// Keep desktop and tray page identifiers stable when regrouping navigation.
+const mainPages = [5, 0, 8, 7];
+const supportPages = [6, 4, 10];
+const relatedPages: Partial<Record<number, number[]>> = {
+  5: [3],
+  0: [2, 1],
+  1: [2],
+  3: [9],
+  6: [9],
+};
+const sectionFor = (page: number) => page === 1 || page === 2 ? 0 : page === 3 || page === 9 ? 5 : page;
 const icons = [
   IconUsers,
   IconArrowsRightLeft,
@@ -71,8 +87,8 @@ function Badge({ i }: { i: number }) {
 type Modal = { title: string; body: string; label: string; go: () => void };
 function App() {
   const [slots, setSlots] = useState<Slots>([null, null]);
+  const [summarySource, setSummarySource] = useState<number | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [expanded, expand] = useState(false);
   const [page, setPage] = useState(0),
     [i, select] = useState(0),
     [busy, setBusy] = useState(""),
@@ -121,6 +137,7 @@ function App() {
       );
   }, [ctl.panel.trusted?.join(), ctl.panel.refresh?.join()]);
   const running = ctl.panel.rules.some((r) => r.enabled);
+  const waitingForSwitch = running && ctl.panel.work != null && !ctl.panel.rules.some((r,k)=>r.enabled && can(k,r,ctl.panel.work!));
   const ready = slots.filter((s) => s?.confirmed && s.renewable).length >= 2;
   const started = running || ctl.panel.paused.some(Boolean);
   const initialView = useRef(true);
@@ -166,11 +183,11 @@ function App() {
   }
   function change(p: number) {
     clear();
+    if (p !== 7) setSummarySource(null);
     if (p !== 3) suggest(null);
     if (p !== 2) returnAccount.current = null;
     if (p !== 1) groupIntent.current = null;
     setPage(p);
-    expand(tools.includes(p));
     initialView.current = false;
     requestAnimationFrame(() =>
       document
@@ -340,6 +357,11 @@ function App() {
         ),
     );
   }
+  function returnToAccounts() {
+    const account = returnAccount.current;
+    change(0);
+    if (account !== null && !slots[account]) connect(account);
+  }
   function auth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (connecting === null) return;
@@ -356,14 +378,16 @@ function App() {
       "已返回登录身份，请先核对姓名和标识。",
     );
   }
+  const section = sectionFor(page);
+  const backPage = page === 9 ? 3 : section;
   const navItem = (k: number) => {
     const I = icons[k];
     return (
       <button
         key={k}
         disabled={!!busy}
-        aria-current={page === k ? "page" : undefined}
-        className={page === k ? "active" : ""}
+        aria-current={page === k ? "page" : section === k ? "location" : undefined}
+        className={section === k ? "active" : ""}
         onClick={() => change(k)}
       >
         <I />
@@ -379,23 +403,7 @@ function App() {
           Larky
         </div>
         <nav aria-label="主导航">
-          {[5, 0, 3].map(navItem)}
-          <button
-            className={
-              "toolsToggle " +
-              (!expanded && tools.includes(page) ? "active" : "")
-            }
-            aria-expanded={expanded}
-            aria-controls="moreTools"
-            onClick={() => expand(!expanded)}
-          >
-            <IconListDetails />
-            更多工具
-            <IconChevronDown />
-          </button>
-          <div id="moreTools" hidden={!expanded}>
-            {tools.map(navItem)}
-          </div>
+          {mainPages.map(navItem)}
         </nav>
         <div className="foot">
           {started ? (
@@ -411,23 +419,37 @@ function App() {
                 )
               }
             >
-              停止全部转发
+              <IconPlayerStop />停止全部转发
             </button>
           ) : ready && page !== 5 && page !== 3 && (page !== 0 || slots.length > 2) && !ctl.panel.protected && (
             <button className="outline startAll" onClick={() => change(5)}>开启转发 <IconArrowRight /></button>
           )}
-          <nav aria-label="设置与帮助">{[4, 10].map(navItem)}</nav>
+          <nav aria-label="记录、设置与帮助">{supportPages.map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.11"}
+            {updates.tag ? <button className="link" disabled={!!busy} onClick={() => change(4)}>新版 {updates.tag}</button> : "桌面版 · 0.9.12"}
           </div>
         </div>
       </aside>
-      <main>
+      <main className={page === 5 ? "overviewPage" : undefined}>
         <header>
           <div>
-            <h1 tabIndex={-1}>{labels[page]}</h1>
-            <p>{descriptions[page]}</p>
+            <div className="pageHeading">
+              <h1 tabIndex={-1}>{labels[page]}</h1>
+              {!ctl.panel.protected && relatedPages[page]?.map(k => {
+                if (page === 0 && slots.every(x => !x) && !prepared.every(Boolean)) return null;
+                const Icon = icons[k];
+                return <button key={k} className="pageAction" disabled={!!busy} onClick={() => change(k)}>
+                  <Icon />{labels[k]}
+                </button>;
+              })}
+              {!ctl.panel.protected && section !== page && (
+                <button className="pageAction" disabled={!!busy} onClick={page === 2 ? returnToAccounts : () => change(backPage)}>
+                  <IconArrowLeft />返回{labels[backPage]}
+                </button>
+              )}
+            </div>
+            {page !== 5 && <p>{descriptions[page]}</p>}
           </div>
           <div className="headerTools">
             {page !== 10 && !ctl.panel.protected && (
@@ -436,13 +458,13 @@ function App() {
             <span
               role="status"
               className={
-                "mode " + (needsAttention ? "amber" : running ? "" : "idle")
+                "mode " + (needsAttention ? "amber" : running && !waitingForSwitch ? "" : "idle")
               }
             >
               <i />
               {needsAttention
                 ? "需要关注"
-                : running
+                : waitingForSwitch ? "待切换" : running
                   ? "转发中"
                   : ctl.panel.paused.some(Boolean)
                     ? "已暂停"
@@ -502,6 +524,8 @@ function App() {
             <>
               {page >= 7 && (
                 <Workspace
+                  authorizeCalendar={k=>jumpToAccount(k,"calendar")}
+                  summarySource={summarySource}
                   key={page === 7 ? JSON.stringify(slots.map(s =>
                     s?.confirmed ? [s.tenant, s.suffix, s.name] : null)) : page}
                   page={page}
@@ -515,9 +539,11 @@ function App() {
               )}
               {needsAccounts && (page === 3 || page === 5) && (
                 <section className="firstEmpty">
-                  <img src="/larky.svg" alt="" width={66} />
-                  <h2>先连接两个飞书账号</h2>
-                  <p>确认消息来源和接收方后，就能开启私聊提醒。</p>
+                  <div className="emptyRoute" aria-hidden="true">
+                    <span> A </span><i/><img src="/larky.svg" alt="" width={56}/><i/><span> B </span>
+                  </div>
+                  <h2>{slots.some(x=>x?.confirmed) ? "还需确认另一个飞书账号" : "先连接两个飞书账号"}</h2>
+                  <p>用常用账号接收另一个账号的新消息提醒。核对方向后再开启。</p>
                   <button className="primary" onClick={() => change(0)}>
                     去连接账号 <IconArrowRight />
                   </button>
@@ -525,6 +551,7 @@ function App() {
               )}
               {page === 5 && !needsAccounts && (
                 <Home
+                  summarize={(k) => { setSummarySource(k); change(7); }}
                   drafts={drafts.current}
                   control={ctl}
                   slots={slots}
@@ -532,6 +559,13 @@ function App() {
                   go={change}
                   choose={direction}
                   account={jumpToAccount}
+                  add={() => {
+                    const free=slots.indexOf(null);
+                    const k=free<0?slots.length:free;
+                    if(free<0)setSlots([...slots,null]);
+                    jumpToAccount(k);
+                    connect(k);
+                  }}
                 />
               )}
               {page === 6 && (
@@ -845,12 +879,8 @@ function App() {
                     <small className="grow">
                       密钥只在桌面应用内填写，不要发到聊天中。
                     </small>
-                    <button className="primary" onClick={() => {
-                      const account = returnAccount.current;
-                      change(0);
-                      if (account !== null && !slots[account]) connect(account);
-                    }}>
-                      返回账号连接 <IconArrowRight />
+                    <button className="primary" onClick={returnToAccounts}>
+                      完成配置，去连接 <IconArrowRight />
                     </button>
                   </div>
                 </>

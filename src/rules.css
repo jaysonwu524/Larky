@@ -1,0 +1,252 @@
+.ruleEditor .routes {
+  margin: 0 0 22px;
+  gap: 10px;
+}
+.ruleEditor .routes button {
+  padding: 12px 14px;
+  display: flex;
+  gap: 10px;
+  justify-content: start;
+  font-size: 14px;
+  flex: 1 0 245px;
+}
+.routeName {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+.routeName b {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border-radius: 7px;
+  color: #215ab1;
+  background: #e5eeff;
+}
+.routeName:nth-child(3) b {
+  color: var(--green);
+  background: #d9f4ee;
+}
+.ruleEditor .routes button > span:last-child {
+  margin-left: auto;
+  font-size: 12px;
+  flex: none;
+}
+.ruleEditor .routegrid {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 26px;
+}
+.ruleForm,
+.ruleEditor .preview {
+  min-width: 0;
+}
+.ruleForm legend,
+.ruleForm .ruleSubhead {
+  font-size: 16px;
+  font-weight: 650;
+  padding: 0;
+  margin-bottom: 10px;
+}
+.ruleForm legend small {
+  margin-left: 6px;
+  font-weight: 400;
+}
+.scopeChoices > div,
+.modeChoices > div {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.modeChoices > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ruleForm :is(.scopeChoices, .modeChoices) label {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  grid-template-columns: auto 1fr auto;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 13px 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  margin: 0;
+  cursor: pointer;
+}
+.ruleForm label:has(input:disabled) {
+  cursor: default;
+}
+.ruleForm :is(.scopeChoices, .modeChoices) label:has(:checked) {
+  color: var(--green);
+  background: #effaf7;
+  border-color: #45a696;
+}
+.ruleForm :is(.scopeChoices, .modeChoices) label:hover:has(:enabled) {
+  border-color: #68b5a8;
+}
+.ruleForm :is(.scopeChoices, .modeChoices) label:has(:focus-visible) {
+  outline: 2px solid #1478d0;
+  outline-offset: 2px;
+}
+.ruleForm :is(.scopeChoices, .modeChoices) svg {
+  width: 19px;
+  height: 19px;
+}
+.ruleForm :is(.scopeChoices, .modeChoices) input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--green);
+}
+.scopeChoices > small {
+  display: block;
+  margin-top: 8px;
+}
+.modeChoices,
+.ruleForm .ruleSubhead {
+  margin-top: 20px;
+}
+.modeChoices label small {
+  grid-column: 1/-1;
+  font-weight: 400;
+  font-size: 12px;
+}
+.ruleEditor .presets {
+  gap: 4px 12px;
+  margin: 14px 0 0;
+}
+.ruleEditor .presets button {
+  padding: 4px 0;
+  border: none;
+  font-size: 12px;
+}
+.ruleEditor .presets button:hover {
+  text-decoration: underline;
+  background: none;
+}
+.ruleEditor .presets button:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.ruleForm .savedRooms {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.ruleForm .groupList {
+  margin: 10px 0 0;
+}
+.ruleForm .groupList .row {
+  flex-wrap: wrap;
+}
+.ruleEditor .preview {
+  background: #f5f8fb;
+  border: 1px solid #e8eef4;
+  padding: 18px;
+  position: sticky;
+  top: 12px;
+}
+.ruleEditor .preview:has(.telemetry) {
+  position: static;
+}
+.ruleEditor .preview h2 {
+  font-size: 16px;
+}
+.receiverMeta {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.ruleEditor .cardTabs {
+  margin-top: 14px;
+  gap: 4px;
+}
+.ruleEditor .cardTabs button {
+  font-size: 12px;
+  padding: 4px 6px;
+  min-height: 26px;
+}
+.ruleEditor .pushCard {
+  border: 1px solid #dfe7ec;
+  box-shadow: 0 3px 9px #192b4408;
+  margin: 8px 0 12px;
+}
+.ruleEditor .pushCard .row {
+  flex-wrap: nowrap;
+}
+.ruleEditor .pushCard .row svg {
+  flex: none;
+}
+.ruleEditor .pushCard p {
+  font-size: 14px;
+}
+.ruleEditor .cardPrivacy,
+.ruleEditor .calPrivacy {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ruleEditor .rule-actions {
+  border-radius: 0;
+  background: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 0;
+  margin: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+.ruleEditor .rule-actions p {
+  font-size: 13px;
+  text-align: center;
+}
+.ruleEditor .rule-actions button {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 960px), (max-height: 680px) {
+  .ruleEditor .routes {
+    margin-bottom: 16px;
+  }
+  .ruleEditor .routegrid {
+    gap: 16px;
+  }
+  .ruleEditor .routes button {
+    padding: 9px 10px;
+    gap: 6px;
+  }
+  .ruleForm :is(.scopeChoices, .modeChoices) label {
+    font-size: 13px;
+    padding: 10px 7px;
+    gap: 4px;
+  }
+  .ruleForm .scopeChoices label {
+    grid-template-columns: auto 1fr auto;
+  }
+  .ruleForm .scopeChoices svg {
+    width: 16px;
+    height: 16px;
+  }
+  .ruleForm .scopeChoices > div {
+    gap: 6px;
+  }
+  .ruleEditor .preview {
+    padding: 13px;
+  }
+  .ruleEditor .presets {
+    gap: 3px 9px;
+  }
+  .ruleEditor .cardTabs {
+    margin-top: 8px;
+  }
+  .ruleEditor .cardTabs button {
+    padding-inline: 4px;
+  }
+  .ruleEditor .rule-actions {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .modeChoices {
+    margin-top: 14px;
+  }
+}

@@ -68,6 +68,18 @@ impl Bridge {
         }
         Ok(())
     }
+    fn menu_name(&self, n: usize) -> String {
+        let alias = &self.routes[n].alias;
+        if alias.is_empty() || self.protected {
+            format!("账号 {}", letter(n))
+        } else {
+            format!(
+                "{} · {}",
+                letter(n),
+                alias.chars().take(8).collect::<String>().replace('&', "&&")
+            )
+        }
+    }
     fn branch(&self, i: usize, now: i64) -> Row {
         let route = &self.routes[i];
         let r = route.rule;
@@ -82,24 +94,16 @@ impl Bridge {
         } else {
             "运行中"
         };
-        let name = |n: usize| {
-            let alias = &self.routes[n].alias;
-            if alias.is_empty() || self.protected {
-                format!("账号 {}", letter(n))
-            } else {
-                format!(
-                    "{} · {}",
-                    letter(n),
-                    alias.chars().take(8).collect::<String>().replace('&', "&&")
-                )
-            }
-        };
         let status = if r.enabled && !self.selected(i) {
             "待切换"
         } else {
             status
         };
-        let title = format!("{} → {}　{status}", name(i), name(self.target(i, r)));
+        let title = format!(
+            "{} → {}　{status}",
+            self.menu_name(i),
+            self.menu_name(self.target(i, r))
+        );
         let mut rows = vec![];
         if r.enabled || route.paused {
             let mut scope = vec![];
@@ -284,18 +288,47 @@ impl Bridge {
         }
         let mut rows = vec![
             Label(if let Some(i) = self.work {
-                format!("我在用 {}　·　{status}", letter(i))
+                format!("{}接收　·　{status}", self.menu_name(i))
             } else {
                 format!("Larky　·　{status}")
             }),
             Item("运行概览".into(), Open(5, 0)),
             Line,
-            self.branch(0, now),
-            self.branch(1, now),
-            Line,
         ];
-        for i in 2..self.count() {
-            rows.insert(rows.len() - 1, self.branch(i, now))
+        let mut directions = Vec::new();
+        for i in 0..self.count() {
+            let route = &self.routes[i];
+            let rule = route.rule;
+            if rule.enabled || route.paused {
+                let (label, op) = if route.paused {
+                    ("恢复", "resume_one")
+                } else {
+                    ("暂停", "suspend_one")
+                };
+                let waiting = if !self.selected(i) {
+                    "（待切换）"
+                } else {
+                    ""
+                };
+                rows.push(Item(
+                    format!(
+                        "{label}　{} → {}{waiting}",
+                        self.menu_name(i),
+                        self.menu_name(self.target(i, rule))
+                    ),
+                    Control(i, op),
+                ));
+            }
+            directions.push(self.branch(i, now));
+        }
+        if running > 1 {
+            rows.push(Item("暂停全部转发".into(), Control(0, "suspend")));
+        }
+        if self.routes.iter().filter(|r| r.paused).count() > 1 {
+            rows.push(Item("恢复已暂停的方向".into(), Control(0, "resume")));
+        }
+        if running == 0 && !paused {
+            rows.push(Item("开启转发…".into(), Open(5, 0)));
         }
         let mut choices = vec![Check(
             "按各方向设置".into(),
@@ -310,7 +343,7 @@ impl Bridge {
                 .any(|(k, r)| r.rule.enabled && work::allowed(k, r.rule, j))
             {
                 choices.push(Check(
-                    format!("我在用账号 {}", letter(j)),
+                    format!("用{}接收", self.menu_name(j)),
                     self.work == Some(j),
                     ModeSet("work", j),
                 ))
@@ -331,7 +364,11 @@ impl Bridge {
                 }
             }
         }
-        rows.push(Group("工作账号".into(), choices));
+        if choices.len() > 1 || self.work.is_some() {
+            rows.push(Group("接收账号".into(), choices));
+        }
+        rows.push(Group("转发设置".into(), directions));
+        rows.push(Line);
         let in_meeting = self.meeting > now;
         rows.push(Group(
             if in_meeting {
@@ -361,12 +398,6 @@ impl Bridge {
         rows.push(Item("AI 助手…".into(), Open(7, 0)));
         rows.push(Item("共同空档…".into(), Open(8, 0)));
         rows.push(Line);
-        if running > 0 {
-            rows.push(Item("暂停全部转发".into(), Control(0, "suspend")))
-        }
-        if paused {
-            rows.push(Item("恢复已暂停的方向".into(), Control(0, "resume")))
-        }
         if running > 0 || paused {
             rows.extend([Item("停止全部转发".into(), Control(0, "pause")), Line])
         }
@@ -606,10 +637,14 @@ mod tests {
         assert!(!hidden.contains("工作账号") && !hidden.contains("会议模式"));
         b.routes[0].rule.enabled = true;
         b.routes[0].rule.dm = true;
+        b.routes[0].alias = "测试公司".into();
         b.routes[0].stats.message = "sensitive content".into();
         let active = format!("{:?}", b.menu_rows(true, false));
         assert!(active.contains("单向运行") && active.contains("suspend_one"));
         assert!(active.contains("Startup(false)") && !active.contains("sensitive content"));
+        assert!(b.menu_rows(false, false).iter().any(|r| matches!(r, Row::Item(label, Action::Control(0, "suspend_one")) if label.contains("测试公司"))));
+        b.protected = true;
+        assert!(!format!("{:?}", b.menu_rows(false, false)).contains("测试公司"));
         b.routes[0].suspend();
         let paused = format!("{:?}", b.menu_rows(false, false));
         assert!(paused.contains("resume_one") && !paused.contains("suspend_one"));

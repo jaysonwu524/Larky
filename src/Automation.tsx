@@ -9,6 +9,7 @@ import {
   IconPlayerPause,
   IconDeviceDesktop,
 } from "@tabler/icons-react";
+import { RuleChoices } from "./RuleChoices";
 import type { Slots } from "./model";
 
 type GroupFilter = "mention" | "all" | "off" | {keywords:string[]};
@@ -356,17 +357,18 @@ export function Settings({ control, ask, slots, go, restored, updates }: Props &
       <section className="row">
         <IconShieldLock />
         <div className="grow">
-          <h2>记住本机账号</h2>
+          <h2>记住本机账号 <small className={p.error?"warn":p.saved?"stored":""}>{p.error?"保存异常":p.saved?"已保存":p.can_restore?"待恢复":"未保存"}</small></h2>
           <p>
-            账号确认后会自动记忆。应用密钥、续期凭据、核验状态和规则写入系统钥匙串或凭据管理器，重启后无需重新配置。
+            确认账号后，连接和规则会自动保存到系统钥匙串或凭据管理器。重启后可恢复。
           </p>
           {p.retryable && <p className="warn">本次保存未完成，转发已停止。请保持应用打开，检查系统授权后重试。保存成功后需手动开启提醒。</p>}
           {p.error && <button className="link" onClick={()=>go(6)}>前往运行记录导出诊断日志</button>}
           {p.error && !p.retryable && <p className="warn">请先检查系统凭据库权限。移除本机记忆会删除已存的连接和规则。</p>}
           {!saved && (
-            <p>未保存时退出需重连。确认新账号或手动保存会记住当前全部已确认连接。</p>
+            <p>{canSave?"退出前请保存，否则下次需要重新连接。":"连接并确认账号后即可保存。"}</p>
           )}
         </div>
+        <div className="prefButtons">
         {p.can_restore && <button className="primary" disabled={working}
           onClick={()=>ask("恢复已保存的账号？","首次恢复旧版数据时，Mac 可能逐项请求访问钥匙串。恢复成功后，原来启用且仍有效的规则会继续运行。","恢复连接",async()=>{
             if(await edit("restore_saved")) await restored();
@@ -381,14 +383,14 @@ export function Settings({ control, ask, slots, go, restored, updates }: Props &
         ) : (
           <button className="outline" disabled={working || !canSave}
             onClick={()=>edit("save")}>保存本机连接</button>
-        )}
+        )}</div>
       </section>
       <section className="row">
         <IconDeviceDesktop />
         <div className="grow">
-          <h2>登录系统时启动</h2>
+          <h2>登录系统时启动 <small className={p.autostart?"stored":""}>{p.autostart?"已开启":"已关闭"}</small></h2>
           <p>
-            先把应用安装到固定位置。若已保存且启用了规则，登录后会在后台开始检查。否则打开主窗口。
+            请先将应用安装到固定位置。登录后会在后台恢复已保存并开启的规则，否则打开主窗口。
           </p>
         </div>
         <button
@@ -406,22 +408,20 @@ export function Settings({ control, ask, slots, go, restored, updates }: Props &
           {p.autostart ? "关闭登录启动" : "开启登录启动"}
         </button>
       </section>
-      <Updates state={updates} />
       <section className="row">
         <IconClock />
-        <div>
+        <div className="grow">
           <h2>关闭窗口后继续运行</h2>
           <p>
-            点击 Mac 菜单栏或 Windows
-            托盘的双鸽图标，按方向暂停、恢复，调整检查间隔、消息合并和日历提前时间。选择「退出
-            Larky」才会停止后台检查。
+            从 Mac 菜单栏或 Windows 托盘的双鸽图标暂停或恢复提醒。选择「退出 Larky」可停止后台检查。
           </p>
-          <p>
-            按新消息时间检查，不同步已读或免打扰状态。每次唤醒最多回看 15
+          <details><summary>后台检查与休眠说明</summary><p>
+            可在双鸽菜单里调整检查间隔、消息合并和日历提前时间。按新消息时间检查，不同步已读或免打扰状态。每次唤醒最多回看 15
             分钟，重启或重新开启不会补发之前的消息。
-          </p>
+          </p></details>
         </div>
       </section>
+      <Updates state={updates} />
     </div>
   );
 }
@@ -459,6 +459,38 @@ function describeRule(r: Rule) {
 
 export function startRule(r: Rule): Rule {
   return r.dm || r.group || r.calendar ? r : {...r, dm: true, mode: "count", interval: 30};
+}
+
+export function checkRule(p: Panel, slots: Slots, i: number, r: Rule, j = primary(i,r)) {
+  const to=slots[j], rooms=p.groups[i], cal=r.calendar, chat=r.dm || r.group;
+  const active=p.rules[i].enabled || p.paused[i];
+  const connected = [slots[i], to].every((s) => s?.confirmed && s.renewable);
+  const reason =
+    p.work != null && !active
+      ? "请在运行概览切回按各方向设置，再启用新规则"
+      : !connected
+        ? "请先连接并确认两个可续期的账号"
+          : cal && !slots[i]?.calendar
+            ? "请先为来源账号 " + id(i) + " 授权只读日历"
+            : "";
+  const invalidExtra = slots.findIndex(
+    (x, k) => k !== j && can(i, r, k) && (!x?.confirmed || !x?.renewable),
+  );
+  const filters=rooms.map((_,k)=>p.filters[i]?.[k]??"mention");
+  const broad=r.group && filters.some(f=>f==="all"||typeof f==="object");
+  const days=r.days??127;
+  const invalidScope =
+    !chat && !cal
+      ? "至少选择一种提醒，例如真人私聊（含跨企业）。"
+      : r.group && (!filters.some(f=>f!=="off") || (r.external && !rooms.some(([,outside],k)=>outside && filters[k]!=="off")))
+        ? "请先按所选范围测试并确认群聊。"
+        : r.quiet && !days ? "请至少选择一天免打扰。"
+        : r.quiet && r.quiet[0] === r.quiet[1]
+          ? "请在检查与提醒偏好中设置不同的开始和结束时间。"
+          : invalidExtra >= 0
+            ? "请确认额外接收账号 " + id(invalidExtra) + "，或取消勾选。"
+            : "";
+  return { connected, reason, filters, broad, days, invalidScope };
 }
 
 export function confirmForwarding(
@@ -620,7 +652,13 @@ export function Automation({
     pending = p.candidates[i],
     stat = p.stats[i];
   const seed = (): Rule => {
-    if (!current.enabled && !p.paused[i] && drafts[i] && (suggestion == null || primary(i,drafts[i]) === suggestion)) return drafts[i];
+    if (
+      !current.enabled &&
+      !p.paused[i] &&
+      drafts[i] &&
+      (suggestion == null || primary(i, drafts[i]) === suggestion)
+    )
+      return drafts[i];
     const existing = current.dm || current.group || current.calendar;
     if (
       suggestion != null &&
@@ -633,7 +671,7 @@ export function Automation({
         ...current,
         dm: existing ? current.dm : true,
         target: suggestion,
-        also: primary(i,current) === suggestion ? current.also : 0,
+        also: primary(i, current) === suggestion ? current.also : 0,
       };
     return startRule(current);
   };
@@ -672,143 +710,57 @@ export function Automation({
   const chat = r.dm || r.group;
   const [tab, showCard] = useState("chat");
   const patchCal = (fields: Partial<CalendarPlan>) => {
-    if (cal) setDraft({ ...r, calendar: { ...cal, ...fields } });
+    if (!cal) return;
+    setDraft({ ...r, calendar: { ...cal, ...fields } });
+    showCard(
+      fields.morning != null || (tab === "daily" && fields.titles != null) ? "daily" : "event",
+    );
   };
-  const connected = [slots[i], to].every((s) => s?.confirmed && s.renewable);
-  const reason =
-    p.work != null && !active
-      ? "请在运行概览切回按各方向设置，再启用新规则"
-      : !connected
-        ? "请先连接并确认两个可续期的账号"
-          : cal && !slots[i]?.calendar
-            ? "请先为来源账号 " + id(i) + " 授权只读日历"
-            : "";
-  const invalidExtra = slots.findIndex(
-    (x, k) => k !== j && can(i, r, k) && (!x?.confirmed || !x?.renewable),
-  );
-  const filters=rooms.map((_,k)=>p.filters[i]?.[k]??"mention");
-  const broad=r.group && filters.some(f=>f==="all"||typeof f==="object");
-  const days=r.days??127;
-  const invalidScope =
-    !chat && !cal
-      ? "至少选择一种提醒，例如真人私聊（含跨企业）。"
-      : r.group && (!filters.some(f=>f!=="off") || (r.external && !rooms.some(([,outside],k)=>outside && filters[k]!=="off")))
-        ? "请先按所选范围测试并确认群聊。"
-        : r.quiet && !days ? "请至少选择一天免打扰。"
-        : r.quiet && r.quiet[0] === r.quiet[1]
-          ? "请在检查与提醒偏好中设置不同的开始和结束时间。"
-          : invalidExtra >= 0
-            ? "请确认额外接收账号 " + id(invalidExtra) + "，或取消勾选。"
-            : "";
-  const {mode, clock, when} = describeRule(r);
+  const { connected, reason, filters, broad, days, invalidScope } = checkRule(p, slots, i, r, j);
+  const { mode, clock, when } = describeRule(r);
   const pendingRule = !active && !!drafts[i];
-  const example =
-    "Larky · 账号 " +
-    id(i) +
-    (r.separate ? "\n1 条新" : "\n2 条新") +
-    (r.dm ? "私聊" : broad ? "群消息" : "群内 @我") +
-    (r.mode === "count"
-      ? ""
-      : r.mode === "preview"
-        ? "\n请在午前确认。"
-        : r.mode === "summary"
-          ? "\n重点摘录\n• 请在午前确认。"
-          : r.separate
-            ? "\n1 · 请在午前确认。"
-            : "\n1 · 评审改到周五 15:00。\n2 · 请在午前确认。");
+  const name = (k: number) =>
+    p.protected ? "账号 " + id(k) : p.aliases[k] || slots[k]?.name || "账号 " + id(k);
   return (
-    <>
-      <h2 className="stepLabel">
-        选择转发方向 <small>箭头左侧是消息来源，右侧是接收提醒的账号</small>
-      </h2>
+    <div className="ruleEditor">
       <div className="directions routes">
-        {p.rules.slice(0, slots.length).map((v, k) => (
-          <button key={k} aria-pressed={k === i} onClick={() => select(k)}>
-            <span className="row">
-              <span className={"badge " + (k ? "b" : "a")}>{id(k)}</span>
-              <IconArrowRight />
-              <span
-                className={
-                  "badge " +
-                  ((k === i && !active ? j : dest(k, p)) === 0 ? "a" : "b")
-                }
-              >
-                {id(k === i && !active ? j : dest(k, p))}
+        {p.rules.slice(0, slots.length).map((v, k) => {
+          const target =
+            k === i
+              ? j
+              : drafts[k] && !v.enabled && !p.paused[k]
+                ? primary(k, drafts[k])
+                : dest(k, p);
+          return (
+            <button
+              key={k}
+              aria-pressed={k === i}
+              onClick={() => select(k)}
+              title={name(k) + " → " + name(target)}
+            >
+              <span className="routeName">
+                <b>{id(k)}</b>
+                {name(k)}
               </span>
-            </span>
-            <span className={v.enabled ? "running" : ""}>
-              {p.aliases[k] && p.aliases[k] + " · "}
-              {v.enabled
-                ? p.work != null && !can(k, v, p.work)
-                  ? "待切换"
-                  : "运行中"
-                : p.paused[k]
-                  ? "已暂停"
-                  : "未开启"}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="next row rule-actions">
-        <p className="grow">
-          {active
-            ? paused
-              ? "已暂停，关闭此方向后可修改。"
-              : "运行中可直接调整内容和检查间隔。更改接收人或范围需先关闭。"
-            : reason || invalidScope || (pendingRule
-              ? (chat ? mode[0] : "日历提醒") + " · 草稿尚未生效，确认开启后只提醒新消息。"
-              : "只提醒开启后的新消息。可在下方修改规则。")}
-        </p>
-        {!active && p.error ? (
-          <button className="outline" onClick={() => go(4)}>处理保存错误</button>
-        ) : active ? (
-          <button
-            className="outline"
-            disabled={working}
-            onClick={() =>
-              ask(
-                "关闭 " + id(i) + " → " + id(j) + "？",
-                "此方向将停止检查。修改规则后需要手动重新开启，关闭期间的消息不会补发。若只想暂时停止，可在运行概览暂停。",
-                "确认关闭",
-                () => edit("stop", i),
-              )
-            }
-          >
-            <IconPlayerPause />
-            关闭此方向
-          </button>
-        ) : reason ? (
-          <button
-            className="outline"
-            onClick={() =>
-              p.work != null
-                ? go(5)
-                : account(
-                    !slots[i]?.confirmed || !slots[i]?.renewable
-                      ? i
-                      : !to?.confirmed || !to.renewable
-                        ? j
-                        : i,
-                    connected ? "calendar" : undefined,
-                  )
-            }
-          >
-            {p.work != null
-              ? "切换工作账号"
-              : !connected
-                ? "管理账号"
-                  : "去授权日历"}
-          </button>
-        ) : (
-          <button
-            key="activate"
-            className="primary"
-            disabled={!!invalidScope || working}
-            onClick={() => confirmForwarding({ control, slots, ask }, i, r, () => { delete drafts[i]; })}
-          >
-            开启 {id(i)} → {id(j)}
-          </button>
-        )}
+              <IconArrowRight />
+              <span className="routeName">
+                <b>{id(target)}</b>
+                {name(target)}
+              </span>
+              <span className={v.enabled ? "running" : ""}>
+                {v.enabled
+                  ? p.work != null && !can(k, v, p.work)
+                    ? "待切换"
+                    : "运行中"
+                  : p.paused[k]
+                    ? "已暂停"
+                    : drafts[k]
+                      ? "草稿"
+                      : "未开启"}
+              </span>
+            </button>
+          );
+        })}
       </div>
       {slots.length > 2 && !active && (
         <div className="panel6 dest">
@@ -817,9 +769,7 @@ export function Automation({
             <select
               aria-label="默认接收账号"
               value={j}
-              onChange={(e) =>
-                setDraft({ ...draft, target: Number(e.target.value), also: 0 })
-              }
+              onChange={(e) => setDraft({ ...draft, target: Number(e.target.value), also: 0 })}
             >
               {slots.map(
                 (x, k) =>
@@ -865,231 +815,258 @@ export function Automation({
         </div>
       )}
       {current.enabled && <LiveControls control={control} slots={slots} ask={ask} i={i} />}
-      {!active && <div className="presets">
-        <strong>快速设置</strong>
-        {["仅私聊", "私聊和日历", "外部群提醒", "恢复推荐设置"].map((label,k) =>
-          <button key={label} disabled={working} onClick={()=>{
-            setDraft({ ...r, dm:k!==2, group:k===2, external:k===2, mode:k===3 ? "count" : r.mode,
-              calendar:k===1 ? { minutes:10, titles:false, morning:null, tentative:false } : null,
-              days:k===3?127:r.days,verify:false, separate:false, interval:k===3 ? 30 : r.interval, quiet:k===3 ? null : r.quiet });
-            showCard(k===1 ? "event" : "chat");
-          }}>{label}</button>)}
-        <small>切换范围保留消息模式。「恢复推荐设置」会改为仅提醒。</small>
-      </div>}
       <div className="routegrid">
-        <section>
-          <h2>从账号 {id(i)} 接收</h2>
-          <p>
-            {slots[i]?.confirmed
-              ? slots[i]?.name + " · " + slots[i]?.suffix
-              : "尚未绑定"}
-          </p>
-          <label className="source">
-            <input
-              type="checkbox"
-              checked={r.dm}
-              disabled={active || working}
-              onChange={(e) =>
-                setDraft({
-                  ...r,
-                  dm: e.target.checked,
-                  verify: e.target.checked && r.verify,
-                })
-              }
-            />
-            真人私聊（含跨企业）
-          </label>
-          <label className="source">
-            <input
-              type="checkbox"
-              checked={r.group}
-              disabled={active || working}
-              onChange={(e) =>
-                setDraft({
-                  ...r,
-                  group: e.target.checked,
-                  external: e.target.checked && r.external,
-                })
-              }
-            />
-            群消息（默认仅 @我）
-          </label>
-          {r.group && (
-            <label className="source nestedOption">
-              <input
-                type="checkbox"
-                checked={r.external}
-                disabled={active || working}
-                onChange={(e) => setDraft({ ...r, external: e.target.checked })}
-              />
-              包含外部群和外部成员
-            </label>
-          )}
-          {r.group && r.external && (
-            <small className="warn">
-              仅对通过外部范围确认的群生效，普通消息按各群筛选处理。测试时勾选「包含外部群 / 外部成员」。
-            </small>
-          )}
-          {(r.group || pending || rooms.length>0) && <div className="room groupList">
-            <strong>已确认 {rooms.length} / 20 个群</strong>
-            {rooms.map(([suffix,outside],index)=>
-              <div className="groupItem" key={index+suffix}>
-              <div className="row">
-                <span className="grow">群 {index+1} · 尾号 {suffix}</span>
-                <small>{outside ? (r.external ? "已确认外部范围" : "外部范围已关") : "仅限内部"}</small>
-                {!active && <button className="link" disabled={working} onClick={()=>ask(
-                  "移除群 "+(index+1)+"（尾号 "+suffix+"）？","再次添加时需要重新测试，其他群仍会保留。","确认移除",
-                  ()=>edit("remove_room",i,undefined,suffix,index))}>移除群</button>}
-              </div>
-              {r.group && <RoomFilter key={JSON.stringify(filters[index])} saved={filters[index]} suffix={suffix} disabled={active||working}
-                save={f=>edit("filter_room",i,undefined,suffix,index,undefined,f)} />}
-              </div>)}
-            {r.group && <small>关键词命中任一项就提醒，忽略英文大小写。全部模式包含普通文字和支持的附件。选择这两种模式时会搜索普通群消息，仅核对已选群详情。</small>}
-            {!active && pending && !p.candidate_known[i] && (
-              <button className="link" disabled={working} onClick={()=>ask(
-                p.candidate_external[i] ? "确认外部群和成员范围？" : "确认内部群范围？",
-                "本次测试匹配群尾号 "+pending+"。已添加的同一群会更新范围，其他群保持原设置。"+
-                (p.candidate_external[i] ? "按所选筛选方式处理外部群和外部成员消息。请核对双方企业策略。" : "仅处理内部群中同企业成员的消息。"),
-                "确认群",()=>edit(p.candidate_external[i]?"approve_external_room":"approve_room",i))}>
-                确认群 {pending}
-              </button>)}
-            {!active && <div className="row">
-              <button className="link" onClick={()=>testGroup(r.external)}>{rooms.length || pending ? "重新测试" : "去测试"}</button>
-              {rooms.length>0 && rooms.length<20 && <button className="link" onClick={()=>testGroup(r.external)}>添加其他群</button>}
-            </div>}
-            {!active && <small>每个群单独生成短语并核对群尾号。外部范围只对通过外部测试的群生效。</small>}
-          </div>}
-          <label className="source calendarCheck">
-            <input
-              type="checkbox"
-              disabled={active || working}
-              checked={!!cal}
-              onChange={(e) => {
-                const on = e.target.checked;
-                setDraft({
-                  ...r,
-                  calendar: on
-                    ? {
-                        minutes: 10,
-                        titles: false,
-                        morning: null,
-                        tentative: false,
-                      }
-                    : null,
-                });
-                showCard(on ? "event" : "chat");
-              }}
-            />
-            日历提醒
-          </label>
-          {!cal && (
-            <small className="calHint">会前提醒、日程变更和每日简报</small>
-          )}
-          {cal && (
-            <fieldset className="calOptions" disabled={active || working}>
-              <label className="calTime">
-                提前提醒
-                <select
-                  value={cal.minutes}
-                  onChange={(e) =>
-                    patchCal({ minutes: Number(e.target.value) })
-                  }
-                >
-                  {[5, 10, 15, 30, 60].map((n) => (
-                    <option key={n} value={n}>
-                      {n} 分钟
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="source">
-                <input
-                  type="checkbox"
-                  checked={cal.tentative}
-                  onChange={(e) => patchCal({ tentative: e.target.checked })}
-                />
-                包含待确认日程
-              </label>
-              <label className="source">
-                <input
-                  type="checkbox"
-                  checked={cal.titles}
-                  onChange={(e) => patchCal({ titles: e.target.checked })}
-                />
-                附上日程标题摘录
-              </label>
-              <label className="source">
-                <input
-                  type="checkbox"
-                  checked={!!cal.changes}
-                  onChange={(e) => patchCal({ changes: e.target.checked })}
-                />
-                已提醒的日程改期或取消时更正
-              </label>
-              <div className="calTime">
+        <section className="ruleForm">
+          <RuleChoices
+            rule={r}
+            modes={options}
+            disabled={active || working}
+            live={current.enabled}
+            change={(next, view) => {
+              setDraft(next);
+              if (view === "message")
+                showCard((tab === "group" && next.group) || !next.dm ? "group" : "chat");
+              else if (view) showCard(view);
+            }}
+          >
+            {cal && <h2 className="ruleSubhead">日历提醒</h2>}
+            {cal && (
+              <fieldset className="calOptions" disabled={active || working}>
+                <label className="calTime">
+                  提前提醒
+                  <select
+                    value={cal.minutes}
+                    onChange={(e) => patchCal({ minutes: Number(e.target.value) })}
+                  >
+                    {[5, 10, 15, 30, 60].map((n) => (
+                      <option key={n} value={n}>
+                        {n} 分钟
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="source">
                   <input
                     type="checkbox"
-                    checked={cal.morning !== null}
-                    onChange={(e) => {
-                      patchCal({ morning: e.target.checked ? 510 : null });
-                      showCard(e.target.checked ? "daily" : "event");
-                    }}
+                    checked={cal.tentative}
+                    onChange={(e) => patchCal({ tentative: e.target.checked })}
                   />
-                  每日简报
+                  包含待确认日程
                 </label>
-                {cal.morning !== null && (
+                <label className="source">
                   <input
-                    aria-label="每日简报时间"
-                    type="time"
-                    value={clock(cal.morning)}
-                    onChange={(e) => {
-                      const [h, m] = e.target.value.split(":").map(Number);
-                      if (Number.isFinite(m)) patchCal({ morning: h * 60 + m });
-                    }}
+                    type="checkbox"
+                    checked={cal.titles}
+                    onChange={(e) => patchCal({ titles: e.target.checked })}
                   />
-                )}
-              </div>
-              <small>
-                仅主日历，使用本机时间。全天日程仅计入简报。
-                {cal.titles ? "私密日程仍隐藏标题。" : "不发送日程标题。"}
-              </small>
-              {cal.morning !== null &&
-                r.quiet &&
-                (r.quiet[0] < r.quiet[1]
-                  ? cal.morning >= r.quiet[0] && cal.morning < r.quiet[1]
-                  : cal.morning >= r.quiet[0] || cal.morning < r.quiet[1]) && (
-                  <p className="warn">简报与免打扰重合的日期会跳过推送。</p>
-                )}
-            </fieldset>
-          )}
-          {chat && !current.enabled && (
-            <>
-              <label className="formatChoice">
-                消息提醒内容
-                <select
-                  value={r.mode}
+                  附上日程标题摘录
+                </label>
+                <label className="source">
+                  <input
+                    type="checkbox"
+                    checked={!!cal.changes}
+                    onChange={(e) => patchCal({ changes: e.target.checked })}
+                  />
+                  已提醒的日程改期或取消时更正
+                </label>
+                <div className="calTime">
+                  <label className="source">
+                    <input
+                      type="checkbox"
+                      checked={cal.morning !== null}
+                      onChange={(e) => {
+                        patchCal({ morning: e.target.checked ? 510 : null });
+                        showCard(e.target.checked ? "daily" : "event");
+                      }}
+                    />
+                    每日简报
+                  </label>
+                  {cal.morning !== null && (
+                    <input
+                      aria-label="每日简报时间"
+                      type="time"
+                      value={clock(cal.morning)}
+                      onChange={(e) => {
+                        const [h, m] = e.target.value.split(":").map(Number);
+                        if (Number.isFinite(m)) patchCal({ morning: h * 60 + m });
+                      }}
+                    />
+                  )}
+                </div>
+                <small>
+                  仅主日历，使用本机时间。全天日程仅计入简报。
+                  {cal.titles ? "私密日程仍隐藏标题。" : "不发送日程标题。"}
+                </small>
+                {cal.morning !== null &&
+                  r.quiet &&
+                  (r.quiet[0] < r.quiet[1]
+                    ? cal.morning >= r.quiet[0] && cal.morning < r.quiet[1]
+                    : cal.morning >= r.quiet[0] || cal.morning < r.quiet[1]) && (
+                    <p className="warn">简报与免打扰重合的日期会跳过推送。</p>
+                  )}
+              </fieldset>
+            )}
+            {r.group && <h2 className="ruleSubhead">群聊范围</h2>}
+            {r.group && (
+              <label className="source nestedOption">
+                <input
+                  type="checkbox"
+                  checked={r.external}
                   disabled={active || working}
-                  onChange={(e) =>
-                    setDraft({ ...r, mode: e.target.value as Mode })
-                  }
-                >
-                  {(Object.keys(options) as Mode[]).map((k) => (
-                    <option key={k} value={k}>
-                      {options[k][0]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(e) => {
+                    setDraft({ ...r, external: e.target.checked });
+                    showCard("group");
+                  }}
+                />
+                包含外部群和外部成员
               </label>
-              <small>{mode[1]}</small>
-              {pendingRule && <small className="warn" role="status">尚未生效，请点击「开启 {id(i)} → {id(j)}」并确认。</small>}
-            </>
+            )}
+            {r.group && r.external && (
+              <small className="warn">
+                仅对通过外部范围确认的群生效，普通消息按各群筛选处理。测试时勾选「包含外部群 /
+                外部成员」。
+              </small>
+            )}
+            {(r.group || pending || rooms.length > 0) && (
+              <details
+                className="savedRooms"
+                key={String(r.group) + pending}
+                open={r.group || (!!pending && !p.candidate_known[i])}
+              >
+                <summary>{r.group ? "管理提醒群" : "管理已测试的群"}</summary>
+                <div className="room groupList">
+                  <strong>已确认 {rooms.length} / 20 个群</strong>
+                  {rooms.map(([suffix, outside], index) => (
+                    <div className="groupItem" key={index + suffix}>
+                      <div className="row">
+                        <span className="grow">
+                          群 {index + 1} · 尾号 {suffix}
+                        </span>
+                        <small>
+                          {outside ? (r.external ? "已确认外部范围" : "外部范围已关") : "仅限内部"}
+                        </small>
+                        {!active && (
+                          <button
+                            className="link"
+                            disabled={working}
+                            onClick={() =>
+                              ask(
+                                "移除群 " + (index + 1) + "（尾号 " + suffix + "）？",
+                                "再次添加时需要重新测试，其他群仍会保留。",
+                                "确认移除",
+                                () => edit("remove_room", i, undefined, suffix, index),
+                              )
+                            }
+                          >
+                            移除群
+                          </button>
+                        )}
+                      </div>
+                      {r.group && (
+                        <RoomFilter
+                          key={JSON.stringify(filters[index])}
+                          saved={filters[index]}
+                          suffix={suffix}
+                          disabled={active || working}
+                          save={(f) =>
+                            edit("filter_room", i, undefined, suffix, index, undefined, f)
+                          }
+                        />
+                      )}
+                    </div>
+                  ))}
+                  {r.group && (
+                    <small>
+                      关键词命中任一项就提醒，忽略英文大小写。全部模式包含普通文字和支持的附件。选择这两种模式时会搜索普通群消息，仅核对已选群详情。
+                    </small>
+                  )}
+                  {!active && pending && !p.candidate_known[i] && (
+                    <button
+                      className="link"
+                      disabled={working}
+                      onClick={() =>
+                        ask(
+                          p.candidate_external[i] ? "确认外部群和成员范围？" : "确认内部群范围？",
+                          "本次测试匹配群尾号 " +
+                            pending +
+                            "。已添加的同一群会更新范围，其他群保持原设置。" +
+                            (p.candidate_external[i]
+                              ? "按所选筛选方式处理外部群和外部成员消息。请核对双方企业策略。"
+                              : "仅处理内部群中同企业成员的消息。"),
+                          "确认群",
+                          () =>
+                            edit(
+                              p.candidate_external[i] ? "approve_external_room" : "approve_room",
+                              i,
+                            ),
+                        )
+                      }
+                    >
+                      确认群 {pending}
+                    </button>
+                  )}
+                  {!active && (
+                    <div className="row">
+                      <button className="link" onClick={() => testGroup(r.external)}>
+                        {rooms.length || pending ? "重新测试" : "去测试"}
+                      </button>
+                      {rooms.length > 0 && rooms.length < 20 && (
+                        <button className="link" onClick={() => testGroup(r.external)}>
+                          添加其他群
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {!active && (
+                    <small>
+                      每个群单独生成短语并核对群尾号。外部范围只对通过外部测试的群生效。
+                    </small>
+                  )}
+                </div>
+              </details>
+            )}
+          </RuleChoices>
+          {!active && (
+            <div className="presets">
+              {["仅私聊", "私聊和日历", "外部群提醒", "恢复推荐设置"].map((label, k) => (
+                <button
+                  key={label}
+                  disabled={working}
+                  onClick={() => {
+                    setDraft({
+                      ...r,
+                      dm: k !== 2,
+                      group: k === 2,
+                      external: k === 2,
+                      mode: k === 3 ? "count" : r.mode,
+                      calendar:
+                        k === 1
+                          ? { minutes: 10, titles: false, morning: null, tentative: false }
+                          : null,
+                      days: k === 3 ? 127 : r.days,
+                      verify: false,
+                      separate: false,
+                      interval: k === 3 ? 30 : r.interval,
+                      quiet: k === 3 ? null : r.quiet,
+                    });
+                    showCard(k === 1 ? "event" : k === 2 ? "group" : "chat");
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
         </section>
         <section className="preview">
           <h2>发给{p.aliases[j] && !p.protected ? p.aliases[j] : "账号 " + id(j)}</h2>
-          <p>
-            {to?.confirmed ? (p.protected ? "身份已连接" : to.name + " · " + to.suffix) : "尚未绑定"}　·　
+          <p className="receiverMeta">
+            {to?.confirmed
+              ? p.protected
+                ? "身份已连接"
+                : to.name + " · " + to.suffix
+              : "尚未绑定"}
+            　·　
             {to?.confirmed ? "已连接" : "待确认"}
           </p>
           <CardPreview
@@ -1100,16 +1077,17 @@ export function Automation({
             chat={chat}
             cal={cal}
             i={i}
-            alias={p.aliases[i]}
-            example={example}
+            alias={p.protected ? "" : p.aliases[i]}
+            separate={r.separate}
+            keywords={filters.some((f) => typeof f === "object") && !filters.includes("all")}
             dm={r.dm}
             mode={r.mode}
           />
           {chat && (
-            <small>
+            <small className="cardPrivacy">
               {r.mode === "count"
                 ? "消息只发来源、类型和条数。"
-                : "将跨账号发送摘录，自动遮盖可能遗漏敏感信息。"}
+                : "会跨账号发送文字摘录，自动遮盖可能遗漏敏感信息。"}
             </small>
           )}
           {cal && (
@@ -1118,6 +1096,71 @@ export function Automation({
               和冲突提示，不含地点、参会人或入会链接。
             </small>
           )}
+          <div className="next row rule-actions">
+            <p role="status" className={reason || invalidScope ? "warn" : ""}>
+              {active
+                ? paused
+                  ? "已暂停，关闭此方向后可修改。"
+                  : "运行中可直接调整内容和检查间隔。更改接收人或范围需先关闭。"
+                : reason ||
+                  invalidScope ||
+                  (pendingRule
+                    ? (chat ? mode[0] : "日历提醒") + " · 草稿尚未生效"
+                    : "只提醒开启后的新消息。")}
+            </p>
+            {!active && p.error ? (
+              <button className="outline" onClick={() => go(4)}>
+                处理保存错误
+              </button>
+            ) : active ? (
+              <button
+                className="outline"
+                disabled={working}
+                onClick={() =>
+                  ask(
+                    "关闭 " + id(i) + " → " + id(j) + "？",
+                    "此方向将停止检查。修改规则后需要手动重新开启，关闭期间的消息不会补发。若只想暂时停止，可在运行概览暂停。",
+                    "确认关闭",
+                    () => edit("stop", i),
+                  )
+                }
+              >
+                <IconPlayerPause />
+                关闭此方向
+              </button>
+            ) : reason ? (
+              <button
+                className="outline"
+                onClick={() =>
+                  p.work != null
+                    ? go(5)
+                    : account(
+                        !slots[i]?.confirmed || !slots[i]?.renewable
+                          ? i
+                          : !to?.confirmed || !to.renewable
+                            ? j
+                            : i,
+                        connected ? "calendar" : undefined,
+                      )
+                }
+              >
+                {p.work != null ? "切换工作账号" : !connected ? "管理账号" : "去授权日历"}
+              </button>
+            ) : (
+              <button
+                key="activate"
+                className="primary"
+                disabled={!!invalidScope || working}
+                onClick={() =>
+                  confirmForwarding({ control, slots, ask }, i, r, () => {
+                    delete drafts[i];
+                  })
+                }
+              >
+                开启 {id(i)} → {id(j)}
+              </button>
+            )}
+          </div>
           {(active || stat.checked || stat.calendar_checked) && (
             <div className="telemetry">
               <div>
@@ -1145,7 +1188,9 @@ export function Automation({
             </div>
           )}
           {(active || stat.checked) && (
-            <small className="deliveryNote">“机器人投递”表示飞书接口已受理卡片，不保证客户端一定弹窗。</small>
+            <small className="deliveryNote">
+              “机器人投递”表示飞书接口已受理卡片，不保证客户端一定弹窗。
+            </small>
           )}
           {(stat.filtered > 0 || stat.errors > 0) && (
             <small>
@@ -1170,9 +1215,7 @@ export function Automation({
               检查间隔
               <select
                 value={r.interval}
-                onChange={(e) =>
-                  setDraft({ ...r, interval: Number(e.target.value) })
-                }
+                onChange={(e) => setDraft({ ...r, interval: Number(e.target.value) })}
               >
                 {[15, 30, 60, 120].map((n) => (
                   <option key={n} value={n}>
@@ -1185,18 +1228,17 @@ export function Automation({
               发送方式
               <select
                 value={r.separate ? "each" : "merge"}
-                onChange={(e) =>
-                  setDraft({ ...r, separate: e.target.value === "each" })
-                }
+                onChange={(e) => {
+                  setDraft({ ...r, separate: e.target.value === "each" });
+                  if (chat) showCard(r.dm ? "chat" : "group");
+                }}
               >
                 <option value="merge">按会话合并</option>
                 <option value="each">逐条提醒</option>
               </select>
             </label>
           </div>
-          <small>
-            间隔越短，检查越频繁。按会话合并时，同一轮同一会话的多条消息只发一张卡片。
-          </small>
+          <small>间隔越短，检查越频繁。按会话合并时，同一轮同一会话的多条消息只发一张卡片。</small>
           <label className="source">
             <input
               type="checkbox"
@@ -1215,7 +1257,7 @@ export function Automation({
               type="checkbox"
               checked={!!r.quiet}
               onChange={(e) =>
-                setDraft({ ...r, days:days||127, quiet: e.target.checked ? [1320, 480] : null })
+                setDraft({ ...r, days: days || 127, quiet: e.target.checked ? [1320, 480] : null })
               }
             />
             免打扰
@@ -1223,8 +1265,30 @@ export function Automation({
           {r.quiet && (
             <>
               <div className="quietDays">
-                <div className="row">{[127,31,96].map(mask=><button type="button" key={mask} aria-pressed={days===mask} onClick={()=>setDraft({...r,days:mask})}>{dayName(mask)}</button>)}</div>
-                <div className="row">{weekdays.map((day,k)=><button type="button" key={day} aria-pressed={!!(days&(1<<k))} onClick={()=>setDraft({...r,days:days^(1<<k)})}>{day}</button>)}</div>
+                <div className="row">
+                  {[127, 31, 96].map((mask) => (
+                    <button
+                      type="button"
+                      key={mask}
+                      aria-pressed={days === mask}
+                      onClick={() => setDraft({ ...r, days: mask })}
+                    >
+                      {dayName(mask)}
+                    </button>
+                  ))}
+                </div>
+                <div className="row">
+                  {weekdays.map((day, k) => (
+                    <button
+                      type="button"
+                      key={day}
+                      aria-pressed={!!(days & (1 << k))}
+                      onClick={() => setDraft({ ...r, days: days ^ (1 << k) })}
+                    >
+                      {day}
+                    </button>
+                  ))}
+                </div>
                 <small>按本机时间计算，跨午夜时以开始日为准。</small>
               </div>
               <div className="row timing">
@@ -1255,31 +1319,34 @@ export function Automation({
           )}
         </fieldset>
       </details>
-    </>
+    </div>
   );
 }
 
 function CardPreview({
-  broad, group,
+  broad,
+  group,
   tab,
   show,
   chat,
   cal,
   i,
   alias,
-  example,
+  separate,
+  keywords,
   dm,
   mode,
 }: {
-  broad:boolean;
-  group:boolean;
+  broad: boolean;
+  group: boolean;
   tab: string;
   show: (s: string) => void;
   chat: boolean;
   cal: CalendarPlan | null;
   i: number;
   alias: string;
-  example: string;
+  separate: boolean;
+  keywords: boolean;
   dm: boolean;
   mode: Mode;
 }) {
@@ -1291,18 +1358,31 @@ function CardPreview({
   ];
   const selected = tabs.find((t) => t[0] === tab)?.[0] || tabs[0]?.[0];
   if (!selected) return <p className="bubble">请选择消息来源</p>;
-  const isGroup=selected==="group";
+  const isGroup = selected === "group";
   const isChat = selected === "chat" || isGroup,
     daily = selected === "daily";
   const source = alias.trim() || "账号 " + id(i);
   const title = isChat
-    ? isGroup ? (broad ? "群消息提醒" : "群内提及") : "私聊提醒"
+    ? isGroup
+      ? broad
+        ? "群消息提醒"
+        : "群内提及"
+      : "私聊提醒"
     : daily
       ? "今日日程"
       : "日程提醒";
-  const [, first, ...lines] = example.split("\n");
+  const kind = !isGroup ? "私聊" : !broad ? "群内 @我" : keywords ? "群消息（关键词）" : "群消息";
+  const samples = separate ? ["请在午前确认。"] : ["评审改到周五 15:00。", "请在午前确认。"];
+  const lines =
+    mode === "count"
+      ? []
+      : mode === "preview"
+        ? samples.slice(-1)
+        : mode === "summary"
+          ? ["重点摘录", ...samples.map((line) => "• " + line)]
+          : samples.map((line, k) => k + 1 + " · " + line);
   const headline = isChat
-    ? isGroup ? first.replace("私聊",broad?"群消息":"群内 @我") : first
+    ? samples.length + " 条新" + kind
     : daily
       ? "今天还有 2 项定时日程  ·  全天 1 项"
       : cal?.minutes + " 分钟后开始  ·  12/24";
@@ -1310,33 +1390,50 @@ function CardPreview({
     ? lines
     : [
         "10:00 – 10:30" + (cal?.titles ? "   项目评审" : ""),
-        ...(daily
-          ? ["14:00 – 15:00" + (cal?.titles ? "   进度同步" : "")]
-          : []),
+        ...(daily ? ["14:00 – 15:00" + (cal?.titles ? "   进度同步" : "")] : []),
       ];
   return (
     <>
       <div className="cardTabs">
-        <small>卡片示例</small>
+        <small>飞书卡片示例</small>
         {tabs.length > 1 &&
           tabs.map(([k, v]) => (
-            <button
-              key={k}
-              aria-pressed={selected === k}
-              onClick={() => show(k)}
-            >
+            <button key={k} aria-pressed={selected === k} onClick={() => show(k)}>
               {v}
             </button>
           ))}
       </div>
       <article
-        className={
-          "bubble pushCard " + (isChat ? (isGroup ? "group" : "dm") : selected)
-        }
+        aria-live="polite"
+        aria-atomic="true"
+        className={"bubble pushCard " + (isChat ? (isGroup ? "group" : "dm") : selected)}
       >
-        <div className="row" style={isChat?{background:["#dbf6ef","#deedff","#eee6ff","#fff0d7","#e4e8ff","#e3f6df","#dff6ff","#f3e6ff","#ffe4ee","#eef6cb"][i],color:"#1c3346"}:undefined}>
-          {isChat ? <IconMessage2 /> : <IconCalendarTime />}{source}　·　
-          {title}
+        <div
+          className="row"
+          style={
+            isChat
+              ? {
+                  background: [
+                    "#dbf6ef",
+                    "#deedff",
+                    "#eee6ff",
+                    "#fff0d7",
+                    "#e4e8ff",
+                    "#e3f6df",
+                    "#dff6ff",
+                    "#f3e6ff",
+                    "#ffe4ee",
+                    "#eef6cb",
+                  ][i],
+                  color: "#1c3346",
+                }
+              : undefined
+          }
+        >
+          {isChat ? <IconMessage2 /> : <IconCalendarTime />}
+          <span>
+            {source} · {title}
+          </span>
         </div>
         <strong>{headline}</strong>
         {body.map((line, k) => (
@@ -1344,7 +1441,10 @@ function CardPreview({
         ))}
         <small>
           Larky　·　
-          {isChat ? (mode === "count" ? "仅计数" : mode === "preview" ? "消息预览" : "本机摘录")+" · 12/24 09:41 发送" : "本机时间 UTC+08:00"}
+          {isChat
+            ? (mode === "count" ? "仅计数" : mode === "preview" ? "消息预览" : "本机摘录") +
+              " · 12/24 09:41 发送"
+            : "本机时间 UTC+08:00"}
         </small>
       </article>
     </>

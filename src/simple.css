@@ -17,25 +17,8 @@ nav svg,
   height: 19px;
   flex-shrink: 0;
 }
-.toolsToggle svg:last-child {
-  width: 15px;
-  margin-left: auto;
-}
-.toolsToggle[aria-expanded="true"] svg:last-child,
 .accountOptions[open] > summary svg {
   transform: rotate(180deg);
-}
-#moreTools:not([hidden]) {
-  display: grid;
-  gap: 2px;
-}
-#moreTools button {
-  min-height: 34px;
-  padding: 5px 0 5px 24px;
-  font-size: 13px;
-}
-#moreTools svg {
-  width: 16px;
 }
 .foot nav {
   margin-top: 4px;
@@ -212,10 +195,6 @@ nav svg,
   .foot .stopAll {
     min-height: 32px;
     padding: 4px 10px;
-  }
-  #moreTools button {
-    min-height: 29px;
-    padding-block: 4px;
   }
   .accountTitle {
     margin: 16px 0 10px;

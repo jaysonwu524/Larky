@@ -1,0 +1,384 @@
+.window {
+  --paper: #fff;
+  --mist: #f5f8fb;
+  --mint: #e6f6f1;
+  --alert-bg: #fff7ee;
+  --alert-ink: #984911;
+  --shadow: 0 2px 4px #1f334605, 0 7px 22px #23384d06;
+  --lift: 0 3px 9px #23384d10;
+  --radius: 14px;
+  --unit: 8px;
+  --soft-line: #d7e3eb;
+  --blue: #346bd7;
+  --hero: linear-gradient(110deg, #f0faf8, #f5f8fe);
+  -webkit-font-smoothing: antialiased;
+}
+.window aside {
+  background: linear-gradient(170deg, #f3f7fc 0%, #f7f9fb 70%);
+}
+.window .brand {
+  padding-left: 9px;
+  letter-spacing: -0.7px;
+}
+.window .brand .logo {
+  filter: drop-shadow(0 2px 4px #0a8c9320);
+}
+.window aside nav button {
+  border-radius: 10px;
+  transition:
+    background-color var(--swift),
+    color var(--swift),
+    box-shadow var(--swift);
+}
+.window aside nav button.active {
+  color: var(--green);
+  background: var(--paper);
+  font-weight: 650;
+  box-shadow:
+    inset 0 0 0 1px var(--soft-line),
+    var(--lift);
+}
+.window aside nav button.active svg {
+  color: var(--green);
+  stroke-width: 2;
+}
+.window header .pageHeading {
+  align-items: center;
+  gap: 12px;
+}
+.window header h1 {
+  letter-spacing: -0.45px;
+  font-weight: 700;
+}
+.window header .pageAction {
+  border-radius: 8px;
+  padding: 5px 7px;
+  background: var(--mist);
+  color: var(--green);
+}
+.window header .pageAction:hover {
+  background: var(--mint);
+}
+.window :is(.primary, .outline) {
+  border-radius: 10px;
+  font-weight: 600;
+  transition:
+    box-shadow var(--swift),
+    background-color var(--swift),
+    transform var(--swift);
+}
+.window button.primary:enabled {
+  background: var(--green) linear-gradient(#04897a, #007568);
+  box-shadow:
+    inset 0 1px 1px #ffffff38,
+    0 2px 4px #00665c1a;
+}
+.window button.primary:enabled:hover {
+  background: var(--green) linear-gradient(#007c70, #006458);
+  box-shadow: 0 4px 10px #00665c25;
+}
+.window button.primary:enabled:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.window button.outline:enabled {
+  border-color: var(--soft-line);
+  box-shadow: 0 1px 2px #23384d08;
+}
+.window button.outline:enabled:hover {
+  border-color: #87b8af;
+  background: var(--mint);
+}
+.window button:focus-visible,
+.window summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.window
+  :is(
+    .panel6,
+    .prefs,
+    .accountPair .account,
+    .flowBoard,
+    .ruleEditor .preview
+  ) {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.window .accountPair .isNext {
+  border-color: #56ac9e;
+  box-shadow:
+    0 0 0 3px #0085740d,
+    var(--shadow);
+}
+.window :is(.connectTip, .quickStart, .planEmpty, .reportBar) {
+  background: var(--hero);
+  border-radius: var(--radius);
+}
+.window .flowNode {
+  box-shadow: var(--lift);
+}
+.window .flowBoard .flowHead {
+  background: linear-gradient(105deg, #ffffff, #f4faf9);
+}
+.window dialog {
+  border-radius: 18px;
+  box-shadow:
+    0 14px 60px #142d4738,
+    0 1px 3px #142d470d;
+}
+.window dialog::backdrop {
+  background: #14263859;
+  backdrop-filter: blur(3px);
+}
+.window main:has(.accountPage, .activityPage) header {
+  margin-bottom: 18px;
+}
+.connectProgress,
+.connectProgress li,
+.connectProgress span,
+.emptyRoute,
+.emptyRoute span {
+  display: flex;
+  align-items: center;
+}
+.connectProgress {
+  margin: 0;
+  padding: 14px 20px;
+  list-style: none;
+  background: var(--mist);
+  border-radius: var(--radius);
+  gap: 14px;
+}
+.connectProgress li {
+  color: var(--muted);
+  gap: 8px;
+  font-weight: 550;
+  font-size: 13px;
+}
+.connectProgress li:not(:last-child) {
+  flex: 1;
+}
+.connectProgress li:not(:last-child)::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  margin-left: 6px;
+  background: var(--soft-line);
+}
+.connectProgress li.complete::after {
+  background: #97cfc5;
+}
+.connectProgress span {
+  justify-content: center;
+  background: var(--paper);
+  border: 1px solid var(--soft-line);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.connectProgress span svg {
+  width: 15px;
+}
+.connectProgress li:is([aria-current], .complete) {
+  color: var(--green);
+}
+.connectProgress li.complete span {
+  background: var(--mint);
+  border-color: transparent;
+}
+.connectProgress [aria-current] span {
+  background: var(--green);
+  color: var(--paper);
+  border-color: transparent;
+}
+.accountPage:has(.connectProgress) .linkedCount {
+  display: none;
+}
+.accountPage .accountTitle {
+  margin: 18px 0 10px;
+}
+.window .firstEmpty,
+.quietState {
+  text-align: center;
+  padding: clamp(38px, 9vh, 88px) 20px;
+  background:
+    radial-gradient(circle at 50% 12%, #edfaf8, transparent 68%), var(--mist);
+  border-radius: 18px;
+}
+.emptyRoute {
+  max-width: 310px;
+  margin: 0 auto 24px;
+  justify-content: center;
+  gap: 10px;
+}
+.emptyRoute span {
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--blue);
+  box-shadow: var(--lift);
+  font-size: 18px;
+  font-weight: 650;
+}
+.emptyRoute span:last-child {
+  color: var(--green);
+}
+.emptyRoute i {
+  flex: 1;
+  border-top: 2px dashed #a6c8c7;
+}
+.window .firstEmpty p {
+  margin: 8px auto 22px;
+}
+.activityPage .reportBar {
+  gap: 12px;
+  padding: 16px 18px;
+}
+.reportBar > svg,
+.quietState > svg {
+  color: var(--green);
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.activityPage h2 {
+  font-size: 16px;
+}
+.activityPage .reportBar p,
+.quietState p {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.activityPage .exportHint {
+  margin: 0;
+}
+.activityPage .exportHint p {
+  margin: 10px 0;
+}
+.activityPage .tools {
+  margin: 16px 0;
+  gap: 10px;
+}
+.activityPage .daily {
+  padding: 12px 18px 15px;
+}
+.activityPage .dayLine {
+  grid-template-columns: minmax(0, 1.55fr) 1fr 1fr 1.4fr;
+  align-items: start;
+  gap: 12px;
+  padding: 14px 0 8px;
+}
+.activityPage .dayLine b {
+  font-size: 15px;
+  display: block;
+  margin-bottom: 4px;
+}
+.activityPage .dayLine > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+}
+.activityPage .detailTitle {
+  margin: 18px 0 8px;
+}
+.activityPage .history {
+  margin: 0;
+}
+.activityPage .evt {
+  grid-template-columns: 72px minmax(74px, 0.23fr) minmax(0, 1fr) 18px;
+  border-top: 1px solid var(--line);
+  padding: 14px 10px;
+  line-height: 1.7;
+  border-radius: 0;
+  background: transparent;
+}
+.activityPage .evt.hasIssue {
+  background: var(--alert-bg);
+  border-radius: 10px;
+  border-color: transparent;
+  margin: 6px 0;
+  padding: 14px;
+}
+.activityPage .evt .warn,
+.activityPage .daily .warn {
+  color: var(--alert-ink);
+}
+.activityPage .evt svg {
+  color: var(--green);
+  align-self: start;
+}
+.activityPage .evt b {
+  overflow-wrap: anywhere;
+}
+.reportNotes {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  font-size: 13px;
+}
+.reportNotes small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.reportHelp p {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.quietState {
+  margin-top: 18px;
+}
+.quietState > svg {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 12px;
+  stroke-width: 1.5;
+}
+@media (max-width: 960px), (max-height: 680px) {
+  .window main:has(.accountPage, .activityPage) header {
+    margin-bottom: 12px;
+  }
+  .window header .pageHeading {
+    gap: 6px;
+  }
+  .window header .pageAction {
+    padding: 4px;
+  }
+  .connectProgress {
+    padding: 10px 14px;
+  }
+  .accountPage .accountTitle {
+    margin: 10px 0 6px;
+  }
+  .activityPage .tools,
+  .activityPage .detailTitle {
+    margin: 10px 0;
+  }
+  .activityPage .reportBar,
+  .activityPage .daily {
+    padding: 10px 12px;
+  }
+  .activityPage .dayLine {
+    grid-template-columns: minmax(0, 1.2fr) 1fr 1fr 1.5fr;
+    gap: 6px;
+  }
+  .activityPage .dayLine > div + div {
+    padding-left: 8px;
+  }
+  .activityPage .dayLine b {
+    font-size: 14px;
+  }
+  .activityPage .evt {
+    grid-template-columns: 64px 78px minmax(0, 1fr) 16px;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .window button.primary:enabled:active {
+    transform: none;
+  }
+}

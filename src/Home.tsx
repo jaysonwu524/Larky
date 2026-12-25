@@ -1,8 +1,28 @@
-import { useState } from "react";
+import { useState, useReducer } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  IconArrowRight,
+  IconChevronDown,
+  IconPlus,
+  IconArrowsShuffle,
+  IconMountain,
+  IconPlanet,
+  IconLayersIntersect,
+  IconWind,
+  IconTriangleSquareCircle,
+  IconLeaf,
+  IconAtom,
+  IconBuilding,
+  IconBox,
+  IconSun,
   IconChevronRight,
+  IconShieldHalf,
+  IconDeviceDesktop,
+  IconCircleCheck,
+  IconInbox,
+  IconTimeline,
+  IconShieldLock,
+  IconArrowsRightLeft,
+  IconX,
   IconPlayerPause,
   IconPlayerPlay,
   IconCheck,
@@ -13,7 +33,19 @@ import {
 } from "@tabler/icons-react";
 import type { Props, Rule } from "./Automation";
 import { letter } from "./model";
-import { LiveControls, can, primary, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
+import {
+  LiveControls,
+  checkRule,
+  can,
+  primary,
+  confirmForwarding,
+  startRule,
+  dest,
+  Health,
+  scanSummary,
+  coveragePeriod,
+} from "./Automation";
+import { InlineRule } from "./InlineRule";
 import { WorkBar } from "./Workspace";
 const time = (n: number | null) =>
   n ? new Date(n).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
@@ -57,6 +89,35 @@ export function Alias({
     </form>
   );
 }
+type HomeProps = Props & {
+  drafts: Record<number, Rule>;
+  choose: (i: number) => void;
+  account: (i: number, purpose?: "calendar") => void;
+  add: () => void;
+  summarize: (index: number) => void;
+};
+
+const marks = [
+  IconMountain,
+  IconPlanet,
+  IconLayersIntersect,
+  IconWind,
+  IconLeaf,
+  IconAtom,
+  IconBox,
+  IconBuilding,
+  IconSun,
+  IconTriangleSquareCircle,
+];
+export function Avatar({ i }: { i: number }) {
+  const Mark = marks[i] ?? IconBuilding;
+  return (
+    <span className="flowAvatar" data-tone={i} aria-hidden="true">
+      <Mark />
+    </span>
+  );
+}
+
 export function Home({
   control,
   slots,
@@ -65,22 +126,503 @@ export function Home({
   choose,
   drafts,
   account,
-}: Props & { drafts: Record<number, Rule>; choose: (i: number) => void; account: (i: number, purpose?: "calendar") => void }) {
+  add,
+  summarize,
+}: HomeProps) {
   const { panel: p, working, edit } = control;
-  const active = p.rules.some((r) => r.enabled);
-  const paused = p.paused.some(Boolean);
-  const multiple = p.rules.filter((r,i) => r.enabled || p.paused[i]).length > 1;
-  const name = (k: number) => p.protected ? "账号 " + letter(k) : p.aliases[k] || "账号 " + letter(k);
-  const n = slots.filter((s) => s?.confirmed).length;
-  const endpoint = (k: number) => {
-    const x = slots[k];
-    const label = p.aliases[k] || x?.name || name(k);
-    const sameName = slots.some((other, idx) => idx !== k && (p.aliases[idx] || other?.name) === label);
-    return <span className="endpoint" title={x ? label + " · 尾号 " + x.suffix : label}>
-      <b className={"badge " + (k === 0 ? "a" : "b")}>{letter(k)}</b>
-      <span>{label}{x && sameName ? " · " + x.suffix : ""}</span>
-    </span>;
+  const [, redraw] = useReducer((revision: number) => revision + 1, 0);
+  const [detail, inspect] = useState<number | null>(null);
+  const [candidate, pick] = useState<number | null>(null);
+  const [showMore, reveal] = useState(false);
+  const labels = slots.map(
+    (x, k) => p.aliases[k] || x?.name || "账号 " + letter(k),
+  );
+  function name(k: number) {
+    const label = labels[k] || "账号 " + letter(k);
+    return slots[k] && labels.indexOf(label) !== labels.lastIndexOf(label)
+      ? label + " · " + slots[k]?.suffix
+      : label;
+  }
+  const ready = (k: number) => slots[k]?.confirmed && slots[k]?.renewable;
+  const indexes = slots.map((_, k) => k);
+  const known = indexes.filter((k) => p.rules[k].enabled || p.paused[k]);
+  const receivers = indexes.filter(
+    (k) => ready(k) && p.rules.some((r, i) => r.enabled && can(i, r, k)),
+  );
+  const focus = known.length ? p.work : candidate;
+  const [setup, setSetup] = useState<number | null>(null);
+  const planning =
+    known.length && setup !== null && !receivers.includes(setup) && ready(setup)
+      ? setup
+      : null;
+  const routeData = indexes.map((i) => {
+    const saved = p.rules[i],
+      paused = p.paused[i],
+      live = saved.enabled;
+    const pending = !live && !paused && drafts[i];
+    const rule = pending || startRule(saved);
+    const intended = known.length ? planning : focus;
+    const proposed =
+      intended != null && intended !== i && !pending && !live && !paused;
+    const r =
+      proposed && primary(i, rule) !== intended
+        ? { ...rule, target: intended, also: 0 }
+        : rule;
+    const j = live || paused ? dest(i, p) : primary(i, r);
+    const waiting = (live || paused) && p.work != null && !can(i, r, p.work);
+    const s = p.stats[i];
+    const status = paused
+      ? "已暂停"
+      : s.warning
+        ? live
+          ? "需要关注"
+          : "异常停止"
+        : waiting
+          ? "待切换"
+          : live
+            ? s.message.startsWith("免打扰")
+              ? "免打扰"
+              : "运行中"
+            : pending
+              ? "草稿待确认"
+              : "未开启";
+    const scope = [
+      r.dm && "私聊",
+      r.group && (r.external ? "群聊含外部" : "群聊"),
+      r.calendar && "日历",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      i,
+      j,
+      r,
+      s,
+      scope: scope || "未选范围",
+      status,
+      pending,
+      live,
+      paused,
+      waiting,
+      route: letter(i) + " → " + letter(j),
+    };
+  });
+  type Flow = (typeof routeData)[number];
+  function configure({ i, r, live, paused }: Flow) {
+    if (!live && !paused && primary(i, r) !== primary(i, p.rules[i]))
+      drafts[i] = r;
+    choose(i);
+    go(3);
+  }
+  const switchTo = (k: number | null) => {
+    inspect(null);
+    reveal(false);
+    setSetup(null);
+    if (!known.length) {
+      pick(k);
+      return;
+    }
+    pick(null);
+    void edit("work", 0, undefined, undefined, k ?? 10);
   };
+  function activate(f: Flow) {
+    const { i, r, route, live, paused, pending } = f;
+    const { invalidScope } = checkRule(p, slots, i, r, f.j);
+    const offline = slots.findIndex(
+      (_, k) => (k === i || can(i, r, k)) && !ready(k),
+    );
+    const label = (v: string) => v + (known.length > 1 ? " " + route : "转发");
+    if (live)
+      return (
+        <button
+          className="flowPause"
+          aria-label={label("暂停")}
+          disabled={working}
+          onClick={() => edit("suspend_one", i)}
+        >
+          <IconPlayerPause />
+          暂停
+        </button>
+      );
+    if (p.error)
+      return (
+        <button className="outline" onClick={() => go(4)}>
+          处理保存错误
+        </button>
+      );
+    if (paused)
+      return (
+        <button
+          className="primary"
+          aria-label={label("恢复")}
+          disabled={working}
+          onClick={() => edit("resume_one", i)}
+        >
+          <IconPlayerPlay />
+          恢复
+        </button>
+      );
+    if (p.work != null)
+      return (
+        <button
+          className="outline"
+          disabled={working}
+          onClick={() =>
+            ask(
+              "切回各方向设置？",
+              "已开启的方向会改回各自默认的接收账号，之后可以新增转发。",
+              "切回默认方向",
+              () => switchTo(null),
+            )
+          }
+        >
+          切回默认方向
+        </button>
+      );
+    if (offline >= 0)
+      return (
+        <button className="outline" onClick={() => account(offline)}>
+          连接账号 {letter(offline)}
+        </button>
+      );
+    if (r.calendar && !slots[i]?.calendar)
+      return (
+        <button className="outline" onClick={() => account(i, "calendar")}>
+          授权日历
+        </button>
+      );
+    if (invalidScope)
+      return (
+        <button
+          className="outline"
+          disabled={working}
+          onClick={() => {
+            inspect(i);
+            if (detail === i) configure(f);
+          }}
+        >
+          {detail === i ? "完整规则" : "检查范围"}
+        </button>
+      );
+    return (
+      <button
+        className="primary"
+        disabled={working}
+        aria-label={(pending ? "核对并开启 " : "开启 ") + route}
+        onClick={() =>
+          confirmForwarding({ control, slots, ask }, i, r, () => {
+            pick(null);
+            inspect(null);
+            reveal(false);
+            setSetup(null);
+            delete drafts[i];
+          })
+        }
+      >
+        <IconPlayerPlay />
+        {pending ? "核对并开启" : "开启转发"}
+      </button>
+    );
+  }
+  function details(f: Flow) {
+    const { i, j, r, route, live, paused, s, waiting, scope } = f;
+    const { reason, invalidScope } = checkRule(p, slots, i, r, j);
+    const update = (next: Rule) => {
+      drafts[i] = next;
+      redraw();
+    };
+    const stopped = !live && !paused;
+    return (
+      <div className="flowDetail" id={"detail-" + i}>
+        <div className="row">
+          <h3 className="grow">
+            {name(i)} → {name(j)}
+          </h3>
+          <button className="link" onClick={() => configure(f)}>
+            完整转发规则 <IconChevronRight />
+          </button>
+          <button aria-label="收起连线设置" onClick={() => inspect(null)}>
+            <IconX />
+          </button>
+        </div>
+        {stopped && (
+          <InlineRule
+            rule={r}
+            busy={working}
+            update={update}
+            warning={reason || invalidScope}
+            pending={!!f.pending}
+            reset={() => {
+              delete drafts[i];
+              redraw();
+            }}
+            configure={() => configure(f)}
+            groups={p.groups[i].length}
+          />
+        )}
+        {!stopped && (
+          <p>
+            {scope} · 每 {r.interval} 秒{r.verify ? " · 私聊复核" : ""}
+            {r.quiet ? " · 已设免打扰" : ""}
+            {r.calendar ? " · 日历提前 " + r.calendar.minutes + " 分钟" : ""}
+            {r.until && (live || paused)
+              ? " · " + new Date(r.until).toLocaleString("zh-CN") + " 自动关闭"
+              : ""}
+          </p>
+        )}
+        {waiting && (
+          <p>
+            此方向未获准发给当前工作账号。切回「按各方向设置」后按默认方向处理。
+          </p>
+        )}
+        {paused && <p>恢复后只提醒新消息。</p>}
+        {live && (
+          <LiveControls control={control} slots={slots} ask={ask} i={i} />
+        )}
+        {!stopped && (r.dm || r.group) && (
+          <small>
+            {r.mode === "summary"
+              ? "重点摘要在本机摘取原句。"
+              : r.mode === "preview"
+                ? "预览最多 80 字，实际卡片内容可在运行记录核对。"
+                : ""}
+            需要 AI 分析时，
+            <button className="link" onClick={() => summarize(i)}>
+              用 AI 提炼摘要
+            </button>
+            ，核对材料后再提交。
+          </small>
+        )}
+        {(live || paused || s.warning) && (
+          <>
+            <details
+              className="flowStats"
+              key={String(s.warning)}
+              open={s.warning}
+            >
+              <summary>检查与投递详情</summary>
+              <div className="numbers">
+                {[
+                  ["已计入消息", s.messages + " 条"],
+                  ["机器人投递", s.sent + " 次"],
+                  ["上次完整检查", time(s.last_success)],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <small>{k}</small>
+                    <b>{v}</b>
+                  </div>
+                ))}
+              </div>
+              {r.calendar && (
+                <p>
+                  日历检查 {time(s.calendar_checked)}　已发日历卡片{" "}
+                  {s.calendar_sent} 次
+                </p>
+              )}
+              <p>
+                上次投递 {time(s.delivered)}　下次计划 {time(p.next[i])}
+              </p>
+              <Health stat={s} enabled={live} go={go} />
+            </details>
+            {(live || paused) && (
+              <div className="changeScope">
+                <small>更改范围或接收方前，先关闭此方向。</small>
+                <button
+                  className="link gray"
+                  disabled={working}
+                  onClick={() =>
+                    ask(
+                      "关闭 " + route + "？",
+                      "会保留当前规则。重新开启后只提醒新消息。",
+                      "确认关闭",
+                      async () => {
+                        if (await edit("stop", i)) inspect(i);
+                      },
+                    )
+                  }
+                >
+                  关闭 {route}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+  const visible = routeData.filter(
+    (f) =>
+      (planning !== null && f.i !== planning && ready(f.i)) ||
+      f.i === detail ||
+      f.live ||
+      f.paused ||
+      f.pending ||
+      f.s.warning ||
+      f.s.gap ||
+      f.s.uncovered ||
+      p.local[f.i] ||
+      p.held[f.i] ||
+      (!known.length && f.i !== focus),
+  );
+  const hidden = routeData.filter((f) => !visible.includes(f));
+  function mapFlows(flows: Flow[]) {
+    return [...new Set(flows.map((f) => f.j))].map((j) => {
+      const group = flows.filter((f) => f.j === j),
+        n = group.length;
+      const opened = group.find((f) => f.i === detail);
+      return (
+        <section key={j} className="flowGroup">
+          <div className={n === 1 ? "flowMap singleFlow" : "flowMap"}>
+            <div>
+              {group.map((f) => {
+                const { i, live, paused, waiting, route, r, s, scope, status } =
+                  f;
+                const connected = live && !waiting && status !== "免打扰";
+                return (
+                  <div
+                    key={i}
+                    className={
+                      "lane flowLane" + (connected ? " connected" : "")
+                    }
+                  >
+                    <div
+                      className="flowNode"
+                      title={name(i) + " · 账号 " + letter(i)}
+                    >
+                      <Avatar i={i} />
+                      <div className="flowIdentity">
+                        <b>{name(i)}</b>
+                        <small
+                          className={
+                            s.warning ? "warn" : connected ? "good" : ""
+                          }
+                        >
+                          <i />
+                          {status}
+                        </small>
+                      </div>
+                    </div>
+                    <div className="flowWire">
+                      <button
+                        className="wireHit"
+                        aria-label={route + " 连线设置"}
+                        aria-expanded={detail === i}
+                        aria-controls={detail === i ? "detail-" + i : undefined}
+                        onClick={() => {
+                          inspect(detail === i ? null : i);
+                          if (detail !== i)
+                            requestAnimationFrame(() =>
+                              document
+                                .getElementById("detail-" + i)
+                                ?.scrollIntoView({ block: "nearest" }),
+                            );
+                        }}
+                      >
+                        <span>
+                          {r.dm || r.group
+                            ? mode[r.mode]
+                            : r.calendar
+                              ? "日历提醒"
+                              : "选择范围"}
+                          <IconChevronDown />
+                        </span>
+                        <small>{scope}</small>
+                      </button>
+                      <div className="wireAction">{activate(f)}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <svg
+              className="flowJoin"
+              style={{ height: n * 120 }}
+              viewBox={"0 0 100 " + n * 120}
+              preserveAspectRatio="none"
+              fill="none"
+              aria-hidden="true"
+            >
+              {group.map((f, k) => {
+                const y = k * 120 + 60,
+                  end = n * 60 + (k - (n - 1) / 2) * Math.min(18, 54 / n);
+                const on = f.live && !f.waiting && f.status !== "免打扰";
+                return (
+                  <g
+                    key={f.i}
+                    stroke={on ? "var(--route)" : "var(--rest)"}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path
+                      vectorEffect="non-scaling-stroke"
+                      d={`M0 ${y} C56 ${y} 44 ${end} 96 ${end}`}
+                      strokeDasharray={on ? undefined : "4 6"}
+                    />
+                    <path
+                      vectorEffect="non-scaling-stroke"
+                      d={`M89 ${end - 5} L96 ${end} 89 ${end + 5}`}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+            <div
+              className={
+                "flowNode target" +
+                (group.some((f) => f.live && !f.waiting) ? " receiving" : "")
+              }
+              title={name(j) + " · 账号 " + letter(j)}
+            >
+              <Avatar i={j} />
+              <div className="flowIdentity">
+                <b>{name(j)}</b>
+                <small>
+                  <IconInbox />
+                  接收提醒
+                </small>
+              </div>
+            </div>
+          </div>
+          {opened && details(opened)}
+          {group.map(({ i, s, live }) => (
+            <div key={i}>
+              {detail !== i &&
+                !!(
+                  s.warning ||
+                  s.gap ||
+                  s.incomplete ||
+                  s.expired ||
+                  s.pending ||
+                  s.uncovered
+                ) && (
+                  <div className="flowAlert">
+                    <b>{name(i)}</b>
+                    <Health stat={s} enabled={live} go={go} />
+                  </div>
+                )}
+              {!!(p.held[i] || p.local[i]) && (
+                <p>
+                  {name(i)}　暂缓 {p.held[i]} 条 · 本机待核对 {p.local[i]} 条{" "}
+                  {p.local[i] > 0 && (
+                    <button className="link" onClick={() => edit("dismiss", i)}>
+                      已核对
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
+      );
+    });
+  }
+  const n = slots.filter((s) => s?.confirmed).length;
+  const activeCount = visible.filter((f) => f.live && !f.waiting).length;
+  const pausedCount = known.filter((i) => p.paused[i]).length;
+  const more = hidden.length > 0 && known.length > 0;
+  const multi = known.length > 1;
+  const hasTools = known.length > 0 || p.work != null || p.meeting > Date.now();
   return (
     <div className="desk">
       {p.overlap && (
@@ -105,213 +647,156 @@ export function Home({
           </div>
         </div>
       )}
-      {multiple && <div className="row overviewHead">
-        <h2 className="grow">转发方向</h2>
-        {paused && (
+
+      <div className="flowTools">
+        <div className="flowCaption">
+          <h2>接收账号</h2>
+          {(slots.length < 10 || slots.includes(null)) && (
+            <button className="flowAdd" onClick={add}>
+              <IconPlus />
+              添加账号
+            </button>
+          )}
+        </div>
+        <div className="flowChoices" role="group" aria-label="选择接收账号">
           <button
-            className="outline"
+            aria-pressed={focus == null}
             disabled={working}
-            onClick={() =>
-              ask(
-                "恢复已暂停的方向？",
-                p.rules
-                  .map((r, k) =>
-                    p.paused[k]
-                      ? [
-                          name(k) + " → " + name(dest(k, p)),
-                          r.dm || r.group ? mode[r.mode] : "",
-                          r.calendar
-                            ? "日历提前 " +
-                              r.calendar.minutes +
-                              " 分钟" +
-                              (r.calendar.titles ? "（含标题摘录）" : "") +
-                              (r.calendar.morning !== null ? " · 每日简报" : "")
-                            : "",
-                          r.dm ? "私聊" : "",
-                          r.group ? "群消息" + (r.external ? "（含外部成员）" : "") : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : "",
-                  )
-                  .filter(Boolean)
-                  .join("\n") + "\n仅处理恢复后的消息。",
-                "确认恢复",
-                () => edit("resume"),
-              )
-            }
+            onClick={() => switchTo(null)}
           >
-            <IconPlayerPlay />
-            {multiple ? "恢复全部暂停方向" : "恢复转发"}
+            <IconArrowsShuffle />
+            按各方向设置
           </button>
-        )}
-        {active && (
-          <button
-            className="outline"
-            disabled={working}
-            onClick={() => edit("suspend")}
-          >
-            <IconPlayerPause />
-            {multiple ? "暂停全部转发" : "暂停转发"}
-          </button>
-        )}
-      </div>}
-      {p.rules.slice(0, slots.length).map((saved, i) => {
-        const pending = !saved.enabled && !p.paused[i] && drafts[i];
-        const r = pending || saved;
-        const s = p.stats[i];
-        const j = pending ? primary(i,r) : dest(i, p);
-        const offline = slots.findIndex((x,k) => (k === i || can(i,r,k)) && (!x?.confirmed || !x.renewable));
-        const configure = () => { choose(i); go(3); };
-        const route = letter(i) + " → " + letter(j);
-        const status =
-          r.enabled && p.work != null && !can(i, r, p.work)
-            ? "待切换"
-            : p.paused[i]
-              ? "已暂停"
-              : s.warning
-                ? r.enabled
-                  ? "需要关注"
-                  : "异常停止"
-                : r.enabled
-                  ? s.message.startsWith("免打扰")
-                    ? "免打扰"
-                    : "运行中"
-                  : "未开启";
-        return (
-          <section className={"lane" + (r.enabled ? " liveLane" : "")} key={i}>
-            <div className="row laneHead">
-              <h2 className="row">
-                {endpoint(i)}
-                <IconArrowRight />
-                {endpoint(j)}
-              </h2>
-              <span
-                className={
-                  "state " + (s.warning ? "warn" : r.enabled ? "good" : "")
+          {indexes.filter(ready).map((k) => {
+            const allowed =
+              !known.length || receivers.includes(k) || focus === k;
+            return (
+              <button
+                key={k}
+                aria-pressed={focus === k}
+                title={
+                  allowed ? name(k) : name(k) + " · 查看如何设置此接收账号"
                 }
+                aria-label={"用" + name(k) + "接收"}
+                disabled={working}
+                onClick={() => {
+                  if (allowed) switchTo(k);
+                  else {
+                    inspect(null);
+                    reveal(false);
+                    setSetup(planning === k ? null : k);
+                  }
+                }}
               >
-                {pending ? "草稿待确认" : status}
-              </span>
-              <div className="grow" />
-              {(r.enabled || p.paused[i]) && (
-                <button className={p.paused[i] ? "primary" : "outline"} disabled={working} onClick={() =>
-                  p.paused[i] ? ask("恢复 " + route + "？", name(i) + " → " + name(j) + "，按当前规则提醒恢复后的新消息。", "确认恢复", () => edit("resume_one", i))
-                    : edit("suspend_one", i)
-                }>{p.paused[i] ? <IconPlayerPlay /> : <IconPlayerPause />}{p.paused[i] ? "恢复" : "暂停"}{multiple ? " " + route : "转发"}</button>
-              )}
-              {r.enabled || p.paused[i] ? (
-                <button className="link gray" disabled={working} onClick={() =>
-                  ask("关闭 " + route + "？", "会保留当前规则。重新开启后只提醒新消息。", "确认关闭", () => edit("stop", i))
-                }>关闭 {route}</button>
-              ) : p.error ? (
-                <button className="outline" onClick={() => go(4)}>处理保存错误</button>
-              ) : pending ? (
-                <button className="primary" disabled={working} onClick={configure}>
-                  核对并开启 {route}
-                </button>
-              ) : offline >= 0 ? (
-                <button className="outline" onClick={() => account(offline)}>连接账号 {letter(offline)}</button>
-              ) : p.work != null ? (
-                <button className="outline" disabled={working} onClick={() =>
-                  ask("切回按各方向设置？", "已开启的方向会改回各自默认的接收账号。切换后可以开启 " + route + "。", "切回默认方向", () => edit("work",0,undefined,undefined,10))
-                }>切回各方向设置</button>
-              ) : r.calendar && !slots[i]?.calendar ? (
-                <button className="outline" onClick={() => account(i, "calendar")}>授权日历</button>
-              ) : (
-                <button key="activate" className="primary" disabled={working}
-                  onClick={() => confirmForwarding({control, slots, ask}, i, startRule(r))}>
-                  <IconPlayerPlay />开启 {route}
-                </button>
-              )}
-            </div>
-            <div className="row laneScope"><p className="grow">
-              {pending && "尚未生效 · "}
-              {r.dm || r.group || r.calendar
-                ? [
-                    r.dm ? "真人私聊" : "",
-                    r.group ? "群消息" + (r.external ? "（含外部成员）" : "") : "",
-                    !r.enabled || (p.work != null && !can(i,r,p.work)) ? (r.dm || r.group ? mode[r.mode] : "") : "",
-                    r.calendar
-                      ? "日历提前 " + r.calendar.minutes + " 分钟"
-                      : "",
-                    r.calendar?.morning != null ? "每日简报" : "",
-                    !r.enabled || (p.work != null && !can(i,r,p.work)) ? "每 " + r.interval + " 秒" : "",
-                    r.verify ? "私聊复核" : "",
-                    r.until && (r.enabled || p.paused[i])
-                      ? new Date(r.until).toLocaleString("zh-CN", {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}) + " 自动关闭" : "",
-                    r.quiet ? "已设免打扰" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : "真人私聊 · 仅提醒 · 每 30 秒"}
-            </p>
-              <button className="link" onClick={configure}>
-                {r.enabled || p.paused[i] ? "查看规则" : "修改规则"}
-                <IconChevronRight />
+                <Avatar i={k} />
+                <span>{name(k)}</span>
+                {focus === k && <IconCheck />}
+                {!allowed && <small>待设置</small>}
               </button>
-            </div>
-            {r.enabled && <LiveControls control={control} slots={slots} ask={ask} i={i} />}
-            {(p.held[i] > 0 || p.local[i] > 0) && (
-              <div className="row">
-                暂缓 {p.held[i]} 条 · 本机待核对 {p.local[i]} 条
-                {p.local[i] > 0 && (
-                  <button className="link" onClick={() => edit("dismiss", i)}>
-                    已核对
-                  </button>
-                )}
-              </div>
-            )}
-            {(r.enabled || s.warning || p.paused[i]) && (
-              <>
-                <div className="numbers">
-                  {[
-                    ["已计入消息", s.messages + " 条"],
-                    ["机器人投递", s.sent + " 次"],
-                    ["上次完整检查", time(s.last_success)],
-                  ].map(([k, v]) => (
-                    <div key={k}>
-                      <small>{k}</small>
-                      <b>{v}</b>
-                    </div>
-                  ))}
-                </div>
-                {r.calendar && (
-                  <p>
-                    日历检查 {time(s.calendar_checked)}　已发日历卡片{" "}
-                    {s.calendar_sent} 次
-                  </p>
-                )}
-                {(s.warning || s.gap || s.incomplete || s.expired || s.pending || s.uncovered) ? <Health stat={s} enabled={r.enabled} go={go} /> : (
-                  <details className="healthDetails">
-                    <summary>检查详情</summary>
-                    <p>上次投递 {time(s.delivered)}　下次计划 {time(p.next[i])}</p>
-                    <Health stat={s} enabled={r.enabled} go={go} />
-                  </details>
-                )}
-              </>
-            )}
-          </section>
-        );
-      })}
-      {(active || paused || p.work != null || p.meeting > Date.now()) && (
-        <details className="moreControls" key={String(p.work != null || p.meeting > Date.now())} open={p.work != null || p.meeting > Date.now()}>
-          <summary>工作账号、会议模式与共享屏幕保护</summary>
-          <WorkBar control={control} slots={slots} />
-        </details>
+            );
+          })}
+        </div>
+      </div>
+      {planning !== null && (
+        <div className="flowSetup" role="status">
+          <p>
+            目前没有已开启的方向允许发给 {name(planning)}。
+            {p.work !== null
+              ? "先切回「按各方向设置」。"
+              : known.some((i) => p.paused[i] && can(i, p.rules[i], planning))
+                ? "请先恢复已暂停的方向。"
+                : "可在下方开启新方向，或关闭已有方向后修改接收账号。"}
+          </p>
+          <button className="link" onClick={() => setSetup(null)}>
+            取消设置
+          </button>
+        </div>
       )}
-      <div className="row homeEnd">
-        <p className="grow">
-          {n < 2
-            ? "先连接两个飞书账号。"
-            : p.saved
-              ? "已保存本机连接，重启后恢复已开启的方向。"
-              : "退出即停止检查，关闭窗口后仍在后台运行。"}
+      {planning === null && focus != null && !known.length && (
+        <p className="flowSetup" role="status">
+          已预选 {name(focus)} 接收。核对并开启后生效，已有草稿保留原方向。
         </p>
-        <button className="link" onClick={() => go(n < 2 ? 0 : 6)}>
-          {n < 2 ? "去连接" : "查看运行记录"}
-          <IconArrowRight />
-        </button>
+      )}
+      <div className="flowBoard">
+        <div className="flowHead">
+          <h2>
+            <IconArrowsRightLeft />
+            消息流向
+          </h2>
+          <span role="status">
+            {known.length
+              ? [
+                  activeCount && activeCount + " 个来源已开启",
+                  pausedCount && pausedCount + " 个已暂停",
+                  known.some((i) => routeData[i].waiting && !p.paused[i]) &&
+                    "待切换",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "选择方向，开启转发"}
+          </span>
+          {multi && (
+            <div className="flowBulk">
+              {p.paused.some(Boolean) && (
+                <button
+                  className="outline"
+                  disabled={working}
+                  onClick={() => edit("resume")}
+                >
+                  <IconPlayerPlay />
+                  恢复全部暂停方向
+                </button>
+              )}
+              {p.rules.some((r) => r.enabled) && (
+                <button
+                  className="outline"
+                  disabled={working}
+                  onClick={() => edit("suspend")}
+                >
+                  <IconPlayerPause />
+                  暂停全部转发
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flowCanvas">{mapFlows(visible)}</div>
+        {more && (
+          <div className="flowExtra">
+            <button
+              aria-expanded={showMore}
+              onClick={() => {
+                inspect(null);
+                reveal(!showMore);
+              }}
+            >
+              <IconChevronDown />
+              {showMore ? "收起其他方向" : "开启其他方向"}
+              <span>{hidden.length}</span>
+            </button>
+            {showMore && <div className="flowCanvas">{mapFlows(hidden)}</div>}
+          </div>
+        )}
+      </div>
+      <div className="flowUtilities">
+        {hasTools && (
+          <details className="moreControls" open={p.meeting > Date.now()}>
+            <summary>
+              <IconShieldHalf />
+              会议模式与共享屏幕保护{p.meeting > Date.now() ? " · 会议中" : ""}
+              <IconChevronRight />
+            </summary>
+            <WorkBar control={control} />
+          </details>
+        )}
+      </div>
+      <div className="flowFoot">
+        {p.saved ? <IconCircleCheck /> : <IconDeviceDesktop />}
+        {n < 2
+          ? "先连接两个飞书账号。"
+          : p.saved
+            ? "连接已保存在本机，重启后自动恢复已开启的方向。"
+            : "关闭窗口后继续在后台运行，退出应用即停止检查。"}
       </div>
     </div>
   );
@@ -333,9 +818,12 @@ export function Activity({
     setFile("");
     setFailure("");
     try {
-      setFile(await invoke<string>("export_diagnostics", {
-        source: direction === "all" ? null : Number(direction), kind,
-      }));
+      setFile(
+        await invoke<string>("export_diagnostics", {
+          source: direction === "all" ? null : Number(direction),
+          kind,
+        }),
+      );
     } catch (e) {
       setFailure(String(e));
     } finally {
@@ -348,30 +836,61 @@ export function Activity({
     .filter(
       (e) =>
         (direction === "all" || String(e.i) === direction) &&
-        (kind === "all" || (kind === "sent" ? e.sent > 0 :
-          kind === "gap" ? !!e.uncovered : kind === "recovery" ? e.recovered > 0 || e.scan?.paging || !!e.scan?.continued
-            || !!e.scan?.history || !!e.scan?.remaining : e.warning)),
+        (kind === "all" ||
+          (kind === "sent"
+            ? e.sent > 0
+            : kind === "gap"
+              ? !!e.uncovered
+              : kind === "recovery"
+                ? e.recovered > 0 ||
+                  e.scan?.paging ||
+                  !!e.scan?.continued ||
+                  !!e.scan?.history ||
+                  !!e.scan?.remaining
+                : e.warning)),
     );
   const routeLabel = (i: number, j?: number | null) =>
     j == null ? "来源 " + letter(i) : letter(i) + " → " + letter(j);
-  const name = (k: number) => p.protected ? letter(k) : p.aliases[k] || letter(k);
+  const name = (k: number) =>
+    p.protected ? letter(k) : p.aliases[k] || letter(k);
   const daily = p.daily.flatMap((group, i) =>
     direction === "all" || direction === String(i)
-      ? group.map((d) => ({ ...d, i })) : []);
-  const stamp = (at: number) => new Date(at).toLocaleString("zh-CN", {
-    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  });
-  const copyDaily = () => copy([
-    "Larky · 近 24 小时汇总 · 本次运行内有记录的时段（UTC）",
-    "方向 | 最早 | 最近 | 检查轮次 | 计入消息 | 其中补入 | 消息卡 | 日历卡 | 异常记录 | 超出回看范围",
-    ...daily.map(d => [routeLabel(d.i,d.target), new Date(d.first).toISOString(),
-      new Date(d.last).toISOString(), d.checks, d.messages, d.recovered, d.cards,
-      d.calendar, d.warnings, d.gaps].join(" | ")),
-  ].join("\n"));
+      ? group.map((d) => ({ ...d, i }))
+      : [],
+  );
+  const stamp = (at: number) =>
+    new Date(at).toLocaleString("zh-CN", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  const copyDaily = () =>
+    copy(
+      [
+        "Larky · 近 24 小时汇总 · 本次运行内有记录的时段（UTC）",
+        "方向 | 最早 | 最近 | 检查轮次 | 计入消息 | 其中补入 | 消息卡 | 日历卡 | 异常记录 | 超出回看范围",
+        ...daily.map((d) =>
+          [
+            routeLabel(d.i, d.target),
+            new Date(d.first).toISOString(),
+            new Date(d.last).toISOString(),
+            d.checks,
+            d.messages,
+            d.recovered,
+            d.cards,
+            d.calendar,
+            d.warnings,
+            d.gaps,
+          ].join(" | "),
+        ),
+      ].join("\n"),
+    );
   const report = () =>
     copy(
       [
-        "Larky 0.9.11 · 本机诊断",
+        "Larky 0.9.12 · 本机诊断",
         "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态 | 卡片内容",
         ...rows.map((e) =>
           [
@@ -384,101 +903,172 @@ export function Activity({
             e.incomplete ?? 0,
             scanSummary(e.scan) || "—",
             e.uncovered ? coveragePeriod(e.uncovered, true) : "—",
-            e.uncovered ? "超出回看" : e.warning ? "异常" : e.sent ? "飞书已受理" : "状态更新",
+            e.uncovered
+              ? "超出回看"
+              : e.warning
+                ? "异常"
+                : e.sent
+                  ? "飞书已受理"
+                  : "状态更新",
             e.delivery || "—",
           ].join(" | "),
         ),
       ].join("\n"),
     );
+  const hasLog = p.log.some((events) => events.length);
   return (
-    <>
-      <div className="row tools">
-        <select
-          style={{maxWidth: 178}}
-          aria-label="记录方向"
-          value={direction}
-          onChange={(e) => set(e.target.value)}
-        >
-          <option value="all">全部方向</option>
-          {p.log.map(
-            (l, i) =>
-              (l.length > 0 || p.daily[i].length > 0) && (
-                <option key={i} value={i}>
-                  来源 {letter(i)}{!p.protected && p.aliases[i] ? " · " + p.aliases[i] : ""}
-                </option>
-              ),
-          )}
-        </select>
-        <select
-          aria-label="记录类型"
-          value={kind}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="all">全部记录</option>
-          <option value="sent">仅有投递</option>
-          <option value="error">仅看异常</option>
-          <option value="recovery">续查与补入</option>
-          <option value="gap">超出回看范围</option>
-        </select>
-        <div className="grow" />
-        <button className="primary" disabled={saving || p.protected} onClick={download}>
-          <IconDownload />{saving ? "正在导出…" : "导出诊断日志"}
-        </button>
-        <button className="outline" onClick={report} disabled={!rows.length}>
-          <IconCopy />
-          复制诊断
-        </button>
+    <div className="activityPage">
+      <div className="row reportBar">
+        <IconShieldLock aria-hidden="true" />
+        <div className="grow">
+          <h2>本机诊断</h2>
+          <p>
+            导出到「下载」文件夹。仅用账号字母，不含聊天内容、姓名、别名和密钥。
+          </p>
+        </div>
         <button
-          className="link"
-          disabled={(!p.log.some((l) => l.length) && !p.incident_count && !p.daily.some(d=>d.length)) || working}
-          onClick={() =>
-            ask(
-              "清空所有方向的记录？",
-              "清空本次运行的异常、明细和近 24 小时汇总，保留已导出的文件、运行概览计数和去重状态。",
-              "清空",
-              () => { set("all"); filter("all"); return edit("clear"); },
-            )
-          }
+          className="primary"
+          disabled={saving || p.protected}
+          onClick={download}
         >
-          清空记录
+          <IconDownload />
+          {saving ? "正在导出…" : "导出诊断日志"}
         </button>
       </div>
       <div className="exportHint">
-        <p>导出到「下载」文件夹，包含本机状态、异常、所选来源的汇总和筛选后的明细。仅用账号字母，不含聊天内容、姓名、别名和密钥。</p>
-        {!!p.incident_count && <p className="warn">本次运行记录了 {p.incident_count} 条账号或本机异常，导出后可查看原因。</p>}
-        {file && <p role="status" className="good">已保存到「下载」文件夹 · {file}</p>}
-        {failure && <p role="alert" className="warn">导出失败。{failure}</p>}
+        {!!p.incident_count && (
+          <p className="warn">
+            本次运行记录了 {p.incident_count}{" "}
+            条账号或本机异常，导出后可查看原因。
+          </p>
+        )}
+        {file && (
+          <p role="status" className="good">
+            已保存到「下载」文件夹 · {file}
+          </p>
+        )}
+        {failure && (
+          <p role="alert" className="warn">
+            导出失败。{failure}
+          </p>
+        )}
       </div>
-      {daily.length > 0 && <section className="panel6 daily" aria-label="近 24 小时汇总">
-        <div className="row">
-          <h2>近 24 小时汇总</h2><div className="grow" />
-          <button className="link" onClick={copyDaily}><IconCopy />复制汇总</button>
+      {(hasLog || p.daily.some((d) => d.length > 0) || !!p.incident_count) && (
+        <div className="row tools">
+          <select
+            style={{ maxWidth: 178 }}
+            aria-label="记录方向"
+            value={direction}
+            onChange={(e) => set(e.target.value)}
+          >
+            <option value="all">全部方向</option>
+            {p.log.map(
+              (l, i) =>
+                (l.length > 0 || p.daily[i].length > 0) && (
+                  <option key={i} value={i}>
+                    来源 {letter(i)}
+                    {!p.protected && p.aliases[i] ? " · " + p.aliases[i] : ""}
+                  </option>
+                ),
+            )}
+          </select>
+          <select
+            aria-label="记录类型"
+            value={kind}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="all">全部记录</option>
+            <option value="sent">仅有投递</option>
+            <option value="error">仅看异常</option>
+            <option value="recovery">续查与补入</option>
+            <option value="gap">超出回看范围</option>
+          </select>
+          <div className="grow" />
+          <button
+            className="link gray"
+            disabled={
+              (!p.log.some((l) => l.length) &&
+                !p.incident_count &&
+                !p.daily.some((d) => d.length)) ||
+              working
+            }
+            onClick={() =>
+              ask(
+                "清空所有方向的记录？",
+                "清空本次运行的异常、明细和近 24 小时汇总，保留已导出的文件、运行概览计数和去重状态。",
+                "清空",
+                () => {
+                  set("all");
+                  filter("all");
+                  return edit("clear");
+                },
+              )
+            }
+          >
+            清空记录
+          </button>
         </div>
-        {daily.map(d => (
-          <div className="dayLine" key={d.i + "/" + d.target}>
-            <div>
-              <b>{d.target == null ? "来源 " + name(d.i) : name(d.i) + " → " + name(d.target)}</b>
-              <small>{stamp(d.first)}{d.last !== d.first && " 至 " + stamp(d.last)}</small>
-            </div>
-            <div><b>{d.messages} 条消息</b><small>含补入 {d.recovered} 条</small></div>
-            <div><b>消息卡 {d.cards} 张</b><small>日历卡 {d.calendar} 张</small></div>
-            <div><b>检查 {d.checks} 轮</b>
-              <small className={d.warnings ? "warn" : ""}>异常 {d.warnings} 次 · 超出回看 {d.gaps} 次</small>
-            </div>
+      )}
+      {daily.length > 0 && (
+        <section className="panel6 daily" aria-label="近 24 小时汇总">
+          <div className="row">
+            <h2>近 24 小时汇总</h2>
+            <div className="grow" />
+            <button className="link" onClick={copyDaily}>
+              <IconCopy />
+              复制汇总
+            </button>
           </div>
-        ))}
-        <small>仅统计本次运行中有记录的时段，暂停或休眠期间可能有空缺。卡片按飞书受理数统计。</small>
-      </section>}
-      <p>每个来源保留最近 100 条明细。记录类型仅筛选明细，复制时使用账号字母和 UTC 时间。</p>
-      <details className="panel6">
-        <summary>收到 3 条消息，为什么只有 2 张卡片？</summary>
-        <p>先按来源筛选，查看相邻几轮的「计入」。如果共计入 3 条，同一会话的多条消息可能合并成一张卡片。投递次数还包括日历卡片。</p>
-        <p>如果只计入 2 条，查看「续查与补入」。还有后续页或仍待处理时，请等下一轮。新候选需要核对详情，重复次数可能跨轮出现，补入已包含在计入条数内。</p>
-        <p>仍有差异时，请核对飞书原会话、过滤规则、会议模式和免打扰。已开启近期私聊复核的方向，可在「重点与复核」只读检查最近 5 分钟。搜索从未返回的会话可能漏查。</p>
-      </details>
+          {daily.map((d) => (
+            <div className="dayLine" key={d.i + "/" + d.target}>
+              <div>
+                <b>
+                  {d.target == null
+                    ? "来源 " + name(d.i)
+                    : name(d.i) + " → " + name(d.target)}
+                </b>
+                <small>
+                  {stamp(d.first)}
+                  {d.last !== d.first && " 至 " + stamp(d.last)}
+                </small>
+              </div>
+              <div>
+                <b>{d.messages} 条消息</b>
+                <small>含补入 {d.recovered} 条</small>
+              </div>
+              <div>
+                <b>消息卡 {d.cards} 张</b>
+                <small>日历卡 {d.calendar} 张</small>
+              </div>
+              <div>
+                <b>检查 {d.checks} 轮</b>
+                <small className={d.warnings ? "warn" : ""}>
+                  异常 {d.warnings} 次 · 超出回看 {d.gaps} 次
+                </small>
+              </div>
+            </div>
+          ))}
+          <small>
+            仅统计本次运行。卡片按飞书受理数统计，暂停或休眠期间可能有空缺。
+          </small>
+        </section>
+      )}
+      {hasLog && (
+        <div className="row detailTitle">
+          <h2>检查明细</h2>
+          <small className="grow">
+            {rows.length} 条 · 每个来源保留最近 100 条
+          </small>
+          <button className="link" onClick={report} disabled={!rows.length}>
+            <IconCopy />
+            复制诊断
+          </button>
+        </div>
+      )}
       <div className="history">
         {!rows.length ? (
-          <div className="panel6">
+          <div className="quietState">
+            <IconTimeline aria-hidden="true" />
             {p.log.some((events) => events.length) ? (
               <>
                 <h2>当前筛选没有匹配记录</h2>
@@ -496,16 +1086,23 @@ export function Activity({
               <>
                 <h2>本次运行还没有转发明细</h2>
                 <p>
-                  连接或保存失败也能导出诊断。退出应用后记录会清空，请在退出前导出。
+                  有新消息或检查异常时，明细会出现在这里。连接失败时也可以导出诊断。
                 </p>
               </>
             )}
           </div>
         ) : (
           rows.map((e, k) => (
-            <div className="evt" key={k}>
+            <div
+              className={"evt" + (e.warning || e.uncovered ? " hasIssue" : "")}
+              key={k}
+            >
               <time dateTime={new Date(e.at).toISOString()}>{time(e.at)}</time>
-              <b>{e.target == null ? "来源 " + name(e.i) : name(e.i) + " → " + name(e.target)}</b>
+              <b>
+                {e.target == null
+                  ? "来源 " + name(e.i)
+                  : name(e.i) + " → " + name(e.target)}
+              </b>
               <div>
                 <div className={e.warning ? "warn" : ""}>{e.message}</div>
                 <small>
@@ -513,11 +1110,22 @@ export function Activity({
                   {e.recovered} 条 · 过滤 {e.filtered} 条
                   {!!e.incomplete && <> · 详情待核对 {e.incomplete} 条</>}
                 </small>
-                {e.delivery && <div className="deliveryResult">{e.delivery}</div>}
-                {e.scan && <div><small>{scanSummary(e.scan)}</small></div>}
-                {e.uncovered && <div className="warn">请在飞书核对 {coveragePeriod(e.uncovered)} 的消息，已超出回看范围。</div>}
+                {e.delivery && (
+                  <div className="deliveryResult">{e.delivery}</div>
+                )}
+                {e.scan && (
+                  <div>
+                    <small>{scanSummary(e.scan)}</small>
+                  </div>
+                )}
+                {e.uncovered && (
+                  <div className="warn">
+                    请在飞书核对 {coveragePeriod(e.uncovered)}{" "}
+                    的消息，已超出回看范围。
+                  </div>
+                )}
               </div>
-              {e.warning ? (
+              {e.warning || e.uncovered ? (
                 <IconAlertTriangle className="warn" />
               ) : (
                 <IconCheck />
@@ -526,7 +1134,30 @@ export function Activity({
           ))
         )}
       </div>
-    </>
+      {(hasLog || !!daily.length) && (
+        <div className="reportNotes">
+          <details className="reportHelp">
+            <summary>收到 3 条消息，为什么只有 2 张卡片？</summary>
+            <p>
+              先按来源筛选，查看相邻几轮的「计入」。如果共计入 3
+              条，同一会话的多条消息可能合并成一张卡片。投递次数还包括日历卡片。
+            </p>
+            <p>
+              如果只计入 2
+              条，查看「续查与补入」。还有后续页或仍待处理时，请等下一轮。新候选需要核对详情，重复次数可能跨轮出现，补入已包含在计入条数内。
+            </p>
+            <p>
+              仍有差异时，请核对飞书原会话、过滤规则、会议模式和免打扰。已开启近期私聊复核的方向，可在「重点与复核」只读检查最近
+              5 分钟。搜索从未返回的会话可能漏查。
+            </p>
+          </details>
+          <small>
+            记录类型只筛选明细。导出包含本机状态、异常、所选来源汇总及筛选后的明细。复制诊断使用账号字母和
+            UTC 时间。
+          </small>
+        </div>
+      )}
+    </div>
   );
 }
 type Check = { name: string; ok: boolean };

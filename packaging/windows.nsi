@@ -6,8 +6,8 @@ Unicode true
 !define WVKEY "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define BUILD "../src-tauri/target/x86_64-pc-windows-gnu/release"
 !define MUI_ICON "../src-tauri/icons/icon.ico"
-Name "Larky 0.9.11"
-OutFile "../artifacts/Larky 0.9.11 Windows x64 Setup.exe"
+Name "Larky 0.9.12"
+OutFile "../artifacts/Larky 0.9.12 Windows x64 Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\lark-bridge"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -92,7 +92,7 @@ Section
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortcut "$SMPROGRAMS\Larky.lnk" "$INSTDIR\Larky.exe"
  WriteRegStr HKCU "${UNKEY}" "DisplayName" "Larky"
- WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.11"
+ WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.12"
  WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Larky.exe"
 SectionEnd

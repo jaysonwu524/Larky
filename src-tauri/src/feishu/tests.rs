@@ -1533,8 +1533,13 @@ fn keyword_filter_rechecks_edits_and_excludes_external_members_and_other_groups(
     page["data"]["items"][4]["meta_data"]["chat_id"] = json!("oc_unapproved");
     let mut outside = plain("om_external", "api");
     outside["data"]["items"][0]["sender"]["tenant_key"] = json!("other");
-    let yes = plain("om_yes", "api secret sample");
-    let edited = plain("om_edited", "api");
+    // Rechecks run in creation order. Keep the scripted responses independent
+    // of whether fixture construction crosses a millisecond boundary.
+    let now = Utc::now().timestamp_millis();
+    let mut edited = plain("om_edited", "api");
+    edited["data"]["items"][0]["create_time"] = json!((now - 2000).to_string());
+    let mut yes = plain("om_yes", "api secret sample");
+    yes["data"]["items"][0]["create_time"] = json!((now - 1000).to_string());
     let mut changed = edited.clone();
     changed["data"]["items"][0]["body"] = json!({"content":"{\"text\":\"gone\"}"});
     let (api, h) = server(vec![
@@ -1600,13 +1605,16 @@ fn fifth_page_recovers_third_message_after_two_counts() {
         } else {
             replies.push(page);
         }
-        replies.extend([detail(id, "private"), detail(id, "private"), bot(), ack()]);
+        // Rechecking the same message must preserve its original creation time.
+        let row = detail(id, "private");
+        replies.extend([row.clone(), row, bot(), ack()]);
     }
+    let third = detail("om_third", "private");
     replies.extend([
         hits(false, &["om_first"]),
         hits(false, &["om_third", "om_second"]),
-        detail("om_third", "private"),
-        detail("om_third", "private"),
+        third.clone(),
+        third,
         bot(),
         ack(),
         hits(false, &["om_first", "om_second", "om_third"]),

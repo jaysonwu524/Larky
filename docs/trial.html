@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>Larky 0.9.12 试用记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#192b43;font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:850px;margin:auto;padding:24px 18px 60px}header,section{background:white;padding:22px 26px;border:1px solid #dce5ec;border-radius:17px;margin:14px 0}
+header{background:linear-gradient(115deg,#e9f9f5,#f2f7ff)}h1{margin:8px 0;font-size:26px;letter-spacing:-.6px}h2{margin:0;font-size:18px}p{margin:5px 0 10px;color:#4c6076;font-size:14px}
+b,.status{color:#006d63}small{font-size:13px;color:#516276}label{font-size:14px;font-weight:550}input,select,button,textarea{font:inherit;border:1px solid #bccfd8;border-radius:9px;background:white;padding:8px;color:inherit;min-width:0}
+input,textarea,.group select{display:block;width:100%;margin-top:4px}textarea{resize:vertical}button,select{cursor:pointer}button{padding:9px 18px;font-weight:600}button:hover,select:hover{border-color:#00766a}button.primary{background:#00766a;color:white;border-color:#00766a}
+:focus-visible{outline:3px solid #2886cd;outline-offset:2px}.group{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.check{display:grid;grid-template-columns:1fr 112px;align-items:start;gap:16px;border-bottom:1px solid #e1e8ed;padding:17px 0 9px}.check:last-child{border:0}
+.check strong{font-size:15px}.check p{margin-top:4px}.check[data-result="通过"] select{color:#006d63;background:#e8f8f3}.check[data-result="异常"] select{color:#93420c;background:#fff2e6}
+#counts{padding:10px 13px;margin-top:14px;background:#f2f7fa;font-size:14px;border-radius:10px}#counts.bad{background:#fff2e6;color:#893d0c}
+nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav span{flex:1}progress{height:8px;width:100%;accent-color:#00766a}
+@media(max-width:540px){header,section{padding:15px}.check{grid-template-columns:1fr;gap:0;padding-bottom:15px}}
+@media print{nav,button,progress{display:none}body{background:white}.check,.group{break-inside:avoid}main{padding:0}}
+</style>
+<main>
+<header>
+<b>Larky　/　0.9.12 内测</b>
+<h1>从连接账号到收到第一张卡片</h1>
+<p>这张表只在本页计算，关闭后会清空。离开前请下载记录。只填数字和操作现象，省略姓名、企业名、聊天内容、密钥和验证码。</p>
+<div class="group">
+<label>系统<select id="os"><option>未选择</option><option>macOS · Apple Silicon</option><option>Windows · x64</option></select></label>
+<label>安装方式<select id="install"><option>未选择</option><option>首次安装</option><option>升级</option></select></label>
+<label>首次配置用时（分钟）<input id="duration" type="number" min="0" placeholder="可留空"></label>
+</div>
+</header>
+<section><h2>01　安装与连接</h2>
+<div id="setup"></div></section>
+<section><h2>02　核对三条私聊</h2>
+<p>仅在有权限的测试账号间操作。这一步会真实发送消息。选安静时段，确认 A → B 为「仅提醒」，只选私聊，检查间隔 30 秒。开启并等首轮完成，记下起始计数。用 B 给 A 连发三条普通文字，保持电脑联网唤醒，等 2 分钟后再核对。</p>
+<p>填写本次新增值。只统计这一轮的私聊提醒，跳过测试卡和日历卡。多张卡请把各张显示的条数相加。若混入其他私聊，另选时段复测。</p>
+<div class="group">
+<label>应用计入条数<input id="tracked" type="number" min="0" step="1" placeholder="看运行记录"></label>
+<label>飞书受理张数<input id="accepted" type="number" min="0" step="1" placeholder="看消息卡"></label>
+<label>本人收到张数<input id="received" type="number" min="0" step="1" placeholder="看机器人会话"></label>
+<label>卡片条数合计<input id="total" type="number" min="0" step="1" placeholder="例如 1 + 2 填 3"></label>
+</div>
+<div id="counts" role="status"></div>
+<div id="messages"></div></section>
+<section><h2>03　后台与恢复</h2>
+<p>仅在自己的测试环境操作。先记录原设置，完成后关闭测试方向并还原。退出应用前请先保存需要的诊断日志。</p>
+<div id="background"></div>
+</section>
+<section><h2>04　反馈</h2>
+<p>若出现异常，在「运行记录」按来源筛选并导出诊断日志，文件在系统下载文件夹。分享前自行核对，日志与本表分开保存。</p>
+<label>时间、步骤、预期和实际现象<textarea id="note" maxlength="1000" rows="4" placeholder="例如 14:20，合上窗口后等了两轮，最近检查时间没有变化。"></textarea></label>
+<progress id="bar" value="0" max="8"></progress>
+<nav><span id="progress" class="status" role="status"></span><button id="print">打印</button><button class="primary" id="save">下载试用记录</button></nav>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const cases=[
+['setup','启动和版本','从固定位置打开 Larky，核对左下角版本。若系统拦截，记录提示并保留系统安全设置。'],
+['setup','账号与方向','在「账号连接」确认 A 为消息来源、B 接收提醒。点「调换方向」再调回，核对别名和方向。确认开启前应保持关闭。'],
+['setup','权限与输入','核对发布范围和机器人权限。记录是否反复要求输入密码，若出现连续弹窗，取消并记下触发步骤。'],
+['messages','计数及隐私','正常情况下共计入 3 条，所有卡片合计 3 条。卡片只显示来源、类型和条数，不含姓名和正文。'],
+['messages','下一轮去重','在没有其他私聊时再等两轮，核对计入总数没有增长，机器人也没有重复发卡。'],
+['background','关闭窗口后继续检查','关闭主窗口，保持电脑唤醒联网 90 秒。从菜单栏或托盘打开运行概览，核对最近检查时间更新。'],
+['background','暂停与恢复','用菜单暂停并核对状态，再恢复。确认后续检查继续，暂停期间的消息不会补发。'],
+['background','重启与记忆','关闭本次测试方向，确认本机已保存后退出并重新打开。检查别名和规则保留，已关闭的方向仍然关闭。']
+];
+const rows=cases.map(([group,title,tip])=>{
+ const row=document.createElement('div');row.className='check';
+ row.innerHTML='<div><strong>'+title+'</strong><p>'+tip+'</p></div><select aria-label="'+title+'"><option>待测</option><option>通过</option><option>异常</option><option>跳过</option></select>';
+ el(group).append(row);return row.querySelector('select');
+});
+const fields=['tracked','accepted','received','total'].map(el);
+function summary(){
+ const [n,a,r,t]=fields.map(i=>i.valueAsNumber);
+ if(fields.some(i=>i.validity.badInput||!i.validity.valid||(!Number.isNaN(i.valueAsNumber)&&!Number.isSafeInteger(i.valueAsNumber))))return '请填写非负整数。';
+ if(fields.some(i=>i.value===''))return '等四项填完后核对。三条消息合成一张卡也可以正常。';
+ if(n!==3)return n<3?'应用计入不足。先核对检查时间、续查与补入，再看飞书原会话。':'应用多计。先排除同时收到的其他私聊，再核对重复记录。';
+ if(a<1||a>n)return '受理张数与计入条数不符。核对投递异常和统计时段。';
+ if(r!==a)return '受理与收卡张数不同。请核对本人机器人会话和时间范围，避免立即重复发送。';
+ if(t!==3)return '卡片条数合计不符。请逐张相加，并对照相邻几轮的运行记录。';
+ return '计数一致。共 '+r+' 张卡片，合计 3 条私聊。';
+}
+function refresh(){
+ const completed=rows.filter(s=>s.value!=='待测').length;
+ rows.forEach(s=>s.parentElement.dataset.result=s.value);
+ el('bar').max=cases.length;el('bar').value=completed;
+ el('progress').textContent='已填 '+completed+' / '+cases.length+'　异常 '+rows.filter(s=>s.value==='异常').length+' 项';
+ el('counts').textContent=summary();
+ el('counts').className=fields.every(i=>i.value!=='')&&!summary().startsWith('计数一致')?'bad':'';
+}
+document.addEventListener('input',refresh);refresh();
+el('print').onclick=()=>window.print();
+el('save').onclick=()=>{
+ const report=['Larky 0.9.12 试用记录',new Date().toLocaleString(),el('os').value+' · '+el('install').value,'配置用时（分钟） '+(el('duration').value||'未填'),...rows.map((s,k)=>s.value+'　'+cases[k][1]),...fields.map(i=>i.parentElement.textContent+'　'+(i.value||'未填')),summary(),el('note').value].join('\n');
+ const a=document.createElement('a');a.download='Larky-0.9.12-试用记录.txt';a.href=URL.createObjectURL(new Blob(['\uFEFF'+report],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+</script>
+</html>
