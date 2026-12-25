@@ -832,6 +832,10 @@ impl Route {
             scan.paging = self.resume.iter().any(Option::is_some);
             scan.interrupted = result.is_err();
         }
+        // Optional history coverage does not determine the search watermark.
+        let history_limited = self.stats.scan.as_ref().is_some_and(|s| s.history_limited);
+        let search_limited = self.stats.limited;
+        self.stats.limited |= history_limited;
         self.stats.incomplete = self.pending.iter().filter(|p| p.failed).count();
         if active(stop).is_err() && self.rule.enabled {
             if self.stats.sent > before.1 {
@@ -844,9 +848,11 @@ impl Route {
             Ok(more) => {
                 let resumed = self.failures > 0;
                 self.failures = 0;
-                if !more && self.stats.pending == 0 && !self.stats.limited {
+                if !more && self.stats.pending == 0 && !search_limited {
                     self.cursor = now;
-                    self.stats.checked = Some(now);
+                    if !history_limited {
+                        self.stats.checked = Some(now);
+                    }
                 }
                 self.stats.warning = self.stats.pending > 0
                     || more
@@ -862,8 +868,10 @@ impl Route {
                     "有消息详情未确认，已处理其他消息，将在回看范围内重试。"
                 } else if self.resume.iter().any(Option::is_some) {
                     "搜索还有下一页，下轮先查最新消息，再继续上次的搜索。"
-                } else if self.stats.limited {
-                    "搜索或历史复核覆盖不完整，已保留可确认的结果。"
+                } else if search_limited {
+                    "搜索覆盖不完整，已保留可确认的结果。"
+                } else if history_limited {
+                    "近期私聊复核受限，消息搜索仍在运行。"
                 } else if more || self.stats.pending > 0 {
                     "候选较多，下轮继续核对。"
                 } else if resumed {
@@ -1028,6 +1036,7 @@ impl Route {
         let mut visited = HashSet::new();
         let mut more = false;
         let mut covered_until = now;
+        let mut partial_search = None;
         for group in [false, true] {
             if !(if group { self.rule.group } else { self.rule.dm }) {
                 continue;
@@ -1054,12 +1063,23 @@ impl Route {
                 active(stop)?;
                 let data = match api.search(src, query.range, group, &query.page, mentions_only) {
                     Ok(data) => data,
+                    // A rejected first-page query need not stall the other chat type.
+                    // Keep global backoff for transport, auth and rate-limit failures.
+                    Err(e) if n == 0 && self.rule.dm && self.rule.group && e.query_only => {
+                        let e = e.message;
+                        if partial_search.is_some() {
+                            return Err(format!("私聊和群聊搜索均失败。{e}"));
+                        }
+                        let kind = if group { "群聊" } else { "私聊" };
+                        partial_search = Some(format!("{kind}搜索异常。{e}"));
+                        break;
+                    }
                     Err(e) => {
                         // Do not keep replaying a rejected continuation indefinitely.
                         if continuing {
                             self.stats.gap = true;
                         }
-                        return Err(e);
+                        return Err(e.message);
                     }
                 };
                 let scan = self.stats.scan.as_mut().unwrap();
@@ -1189,22 +1209,18 @@ impl Route {
             rooms.sort_by(|a, b| b.cmp(a));
             if rooms.len() > 3 {
                 self.stats.scan.as_mut().unwrap().history_limited = true;
-                self.stats.limited = true
             }
             for (_, room) in rooms.into_iter().take(3) {
                 active(stop)?;
                 let Ok(data) = api.history(src, &room, lo, now) else {
                     self.stats.scan.as_mut().unwrap().history_limited = true;
-                    self.stats.limited = true;
                     continue;
                 };
                 if data["has_more"] != false {
                     self.stats.scan.as_mut().unwrap().history_limited = true;
-                    self.stats.limited = true
                 }
                 let Some(rows) = data["items"].as_array() else {
                     self.stats.scan.as_mut().unwrap().history_limited = true;
-                    self.stats.limited = true;
                     continue;
                 };
                 for m in rows {
@@ -1394,6 +1410,11 @@ impl Route {
             self.stats.sent += 1;
             self.stats.delivered = Some(Utc::now().timestamp_millis());
         }
+        // Keep the shared cursor and the normal retry delay. Successfully
+        // delivered items are already in seen, so recovery cannot replay them.
+        if let Some(error) = partial_search {
+            return Err(error);
+        }
         // During sustained traffic, advance only through fully paged snapshots.
         // Never expire a queued candidate or skip an unfinished message type.
         if covered_until < now
@@ -1481,7 +1502,7 @@ pub(crate) trait Source {
         group: bool,
         page: &str,
         mentions_only: bool,
-    ) -> Result<Value>;
+    ) -> std::result::Result<Value, feishu::ApiError>;
     fn history(&self, a: &Account, room: &str, start: i64, end: i64) -> Result<Value>;
     fn detail(&self, a: &Account, id: &str) -> Result<Value>;
     fn deliver(
@@ -1525,7 +1546,7 @@ impl Source for Api {
         group: bool,
         page: &str,
         mentions_only: bool,
-    ) -> Result<Value> {
+    ) -> std::result::Result<Value, feishu::ApiError> {
         self.search_filtered(a, range, group, None, page, mentions_only)
     }
     fn history(&self, a: &Account, room: &str, start: i64, end: i64) -> Result<Value> {

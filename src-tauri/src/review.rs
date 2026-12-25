@@ -205,7 +205,9 @@ pub async fn materials(runtime: State<'_, Runtime>, index: usize) -> Result<Vec<
 pub(crate) fn recent(api: &Api, src: &Account) -> Result<Vec<(i64, String)>> {
     let hi = Utc::now();
     let lo = hi - chrono::Duration::minutes(30);
-    let page = api.search(src, (lo, hi), false, "", true)?;
+    let page = api
+        .search(src, (lo, hi), false, "", true)
+        .map_err(|e| e.message)?;
     let mut seen = HashSet::new();
     let mut out = vec![];
     let started = Instant::now();

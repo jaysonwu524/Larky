@@ -67,6 +67,22 @@ fn refresh_time(v: &Value) -> Option<i64> {
         .and_then(|n| Utc::now().timestamp().checked_add(n))
 }
 fn decode(r: RequestBuilder, action: &str) -> Result<Value> {
+    decode_response(r, action).map_err(|e| e.message)
+}
+
+pub(crate) struct ApiError {
+    pub message: String,
+    pub query_only: bool,
+}
+impl From<String> for ApiError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            query_only: false,
+        }
+    }
+}
+fn decode_response(r: RequestBuilder, action: &str) -> std::result::Result<Value, ApiError> {
     let res = r
         .send()
         .map_err(|_| format!("{action}：网络请求失败或超时，请先核对实际结果。"))?;
@@ -75,10 +91,11 @@ fn decode(r: RequestBuilder, action: &str) -> Result<Value> {
         return Err(format!(
             "{action}：网络服务暂时异常（HTTP {}），请稍后核对。",
             status.as_u16()
-        ));
+        )
+        .into());
     }
     if status.as_u16() == 429 {
-        return Err("飞书限制了请求频率，请稍后再试。".into());
+        return Err("飞书限制了请求频率，请稍后再试。".to_owned().into());
     }
     let obj: Value = res
         .json()
@@ -100,7 +117,11 @@ fn decode(r: RequestBuilder, action: &str) -> Result<Value> {
             230001 => "检查搜索过滤条件和接口可用性。",
             _ => "请核对应用配置及授权范围。",
         };
-        return Err(format!("{action}失败（{code}）。{hint}"));
+        return Err(ApiError {
+            message: format!("{action}失败（{code}）。{hint}"),
+            query_only: (status.is_success() || status.as_u16() == 400)
+                && matches!(code, 9499 | 230001),
+        });
     }
     Ok(obj)
 }
@@ -434,6 +455,7 @@ impl Api {
         page: &str,
     ) -> Result<Value> {
         self.search_filtered(account, range, group, keyword, page, true)
+            .map_err(|e| e.message)
     }
     pub(crate) fn search_filtered(
         &self,
@@ -443,7 +465,7 @@ impl Api {
         keyword: Option<&str>,
         page: &str,
         mentions_only: bool,
-    ) -> Result<Value> {
+    ) -> std::result::Result<Value, ApiError> {
         let (since, end) = range;
         let mut filter = json!({"chat_type":if group{"group"}else{"p2p"},"from_types":["user"],"time_range":{"start_time":since.to_rfc3339_opts(SecondsFormat::Secs,true),"end_time":end.to_rfc3339_opts(SecondsFormat::Secs,true)}});
         if group && mentions_only {
@@ -460,7 +482,7 @@ impl Api {
         if !page.is_empty() {
             req = req.query(&[("page_token", &page)])
         }
-        let response = decode(req.bearer_auth(&account.access).json(&body), "消息搜索")?;
+        let response = decode_response(req.bearer_auth(&account.access).json(&body), "消息搜索")?;
         let data = &response["data"];
 
         Ok(data.clone())

@@ -1965,3 +1965,115 @@ fn post_preview_includes_text_but_no_links_identifiers_or_attachment_keys() {
         .unwrap()
         .contains("开会"));
 }
+
+#[test]
+fn reliability_mixed_search_outage_preserves_previews_and_rechecks_external_group() {
+    for failed_group in [true, false] {
+        let mut b = bound();
+        b.change_group(0, "oc_room", Some(true)).unwrap();
+        let rule = Rule {
+            enabled: true,
+            dm: true,
+            group: true,
+            external: true,
+            mode: Mode::Preview,
+            ..Default::default()
+        };
+        b.validate(0, rule).unwrap();
+        b.routes[0].set(rule, Utc::now().timestamp_millis() - 60_000);
+        let mut dm_page = hits(false, &["om_dm", "om_dm"]);
+        dm_page["data"]["items"][0]["meta_data"]["chat_id"] = json!("oc_dm");
+        dm_page["data"]["items"][1]["meta_data"]["chat_id"] = json!("oc_dm");
+        let mut dm = detail("om_dm", "请看清单");
+        dm["data"]["items"][0]["chat_id"] = json!("oc_dm");
+        let group_page = hits(true, &["om_group"]);
+        let mut group = detail("om_group", "项目进展 验证码 123456");
+        group["data"]["items"][0]["is_external"] = json!(true);
+        group["data"]["items"][0]["sender"]["tenant_key"] = json!("partner");
+        let outage = json!({"code":9499,"msg":"private diagnostic"});
+        let (first, next, left, right) = if failed_group {
+            (dm, group, dm_page.clone(), outage)
+        } else {
+            (group, dm, outage, group_page.clone())
+        };
+        let (api, h) = server(vec![
+            left,
+            right,
+            first.clone(),
+            first,
+            bot(),
+            ack(),
+            dm_page.clone(),
+            group_page.clone(),
+            next.clone(),
+            next,
+            bot(),
+            ack(),
+            dm_page,
+            group_page,
+        ]);
+        let stop = AtomicBool::new(false);
+        b.tick(&api, 0, &stop);
+        let s = &b.routes[0].stats;
+        assert_eq!((s.messages, s.sent, s.errors), (1, 1, 1));
+        assert!(s.warning && s.checked.is_none() && s.message.contains("9499"));
+        assert!(s
+            .message
+            .contains(if failed_group { "群聊" } else { "私聊" }));
+        assert!(!b.routes[0].ready(Utc::now().timestamp_millis() + 30_000));
+        for _ in 0..2 {
+            b.routes[0].force_due();
+            b.tick(&api, 0, &stop);
+            let s = &b.routes[0].stats;
+            assert_eq!((s.messages, s.sent, s.pending), (2, 2, 0));
+            assert!(!s.warning && s.checked.is_some());
+        }
+        let requests = h.join().unwrap();
+        let (dm, group) = if failed_group { (5, 11) } else { (11, 5) };
+        assert!(requests[dm].2.contains("请看清单") && !requests[dm].2.contains("项目进展"));
+        assert!(requests[group].2.contains("项目进展") && !requests[group].2.contains("123456"));
+        let log = serde_json::to_string(&b.routes[0].log).unwrap();
+        assert!(!log.contains("项目进展") && !log.contains("private diagnostic"));
+    }
+}
+
+#[test]
+fn reliability_rate_limit_and_permission_errors_stop_the_whole_scan() {
+    for code in [230020, 99991672, 888888] {
+        let mut b = bound();
+        b.change_group(0, "oc_room", Some(false)).unwrap();
+        start(&mut b, 0, true, Mode::Count);
+        b.routes[0].rule.dm = true;
+        let (api, h) = server(vec![json!({"code":code})]);
+        b.tick(&api, 0, &AtomicBool::new(false));
+        let s = &b.routes[0].stats;
+        assert!(s.warning && s.message.contains(&code.to_string()));
+        assert_eq!((s.sent, s.errors), (0, 1));
+        assert!(!b.routes[0].ready(Utc::now().timestamp_millis() + 30_000));
+        assert_eq!(h.join().unwrap().len(), 1);
+    }
+}
+
+#[test]
+fn reliability_missing_send_receipt_overrides_partial_search_retry() {
+    let mut b = bound();
+    b.change_group(0, "oc_room", Some(false)).unwrap();
+    start(&mut b, 0, true, Mode::Count);
+    b.routes[0].rule.dm = true;
+    let row = detail("om_dm", "private");
+    let (api, h) = server(vec![
+        hits(false, &["om_dm"]),
+        json!({"code":230001}),
+        row.clone(),
+        row,
+        bot(),
+        json!({"code":0,"data":{}}),
+    ]);
+    let stop = AtomicBool::new(false);
+    b.tick(&api, 0, &stop);
+    assert!(!b.routes[0].rule.enabled);
+    assert!(b.routes[0].stats.message.contains("不自动重发"));
+    b.routes[0].force_due();
+    b.tick(&api, 0, &stop);
+    assert_eq!(h.join().unwrap().len(), 6);
+}

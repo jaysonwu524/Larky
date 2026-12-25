@@ -32,11 +32,11 @@ impl Source for Offline {
         _: bool,
         _: &str,
         _: bool,
-    ) -> Result<Value> {
+    ) -> std::result::Result<Value, feishu::ApiError> {
         let n = self.round.get();
         self.round.set(n + 1);
         if n == 1 {
-            return Err("模拟搜索错误 9499".into());
+            return Err("模拟搜索错误 9499".to_owned().into());
         }
         let mut ids = vec!["om_1", "om_bot", "om_removed", "om_1"];
         if n >= 2 {
@@ -192,9 +192,10 @@ fn production_self_check() {
 #[cfg(test)]
 mod continuity {
     use super::*;
-    // One synthetic DM every ten minutes. Results overlap across searches.
+    // One synthetic DM every ten minutes, or every two during a history outage. Results overlap across searches.
     #[derive(Default)]
     struct Line {
+        history_down: bool,
         failures: Cell<usize>,
         ranges: RefCell<Vec<(i64, i64)>>,
         deliveries: Cell<usize>,
@@ -204,7 +205,8 @@ mod continuity {
             panic!("unexpected renewal")
         }
         fn history(&self, _: &Account, _: &str, _: i64, _: i64) -> Result<Value> {
-            panic!("history disabled")
+            assert!(self.history_down);
+            Err("模拟历史复核不可用".into())
         }
         fn search(
             &self,
@@ -213,14 +215,15 @@ mod continuity {
             _: bool,
             _: &str,
             _: bool,
-        ) -> Result<Value> {
+        ) -> std::result::Result<Value, feishu::ApiError> {
             let (lo, hi) = (range.0.timestamp_millis(), range.1.timestamp_millis());
             self.ranges.borrow_mut().push((lo, hi));
             if self.failures.get() > 0 {
                 self.failures.set(self.failures.get() - 1);
-                return Err("模拟离线".into());
+                return Err("模拟离线".to_owned().into());
             }
-            let items:Vec<_>=(lo/600_000..=hi/600_000).map(|n|n*600_000+1)
+            let spacing = if self.history_down { 120_000 } else { 600_000 };
+            let items:Vec<_>=(lo/spacing..=hi/spacing).map(|n|n*spacing+1)
                 .filter(|t|(lo..hi).contains(t))
                 .map(|t|json!({"meta_data":{"message_id":format!("om_{t}"),"chat_id":"oc_check","from_id":"ou_peer","is_p2p_chat":true}})).collect();
             Ok(json!({"items":items,"has_more":false}))
@@ -253,6 +256,13 @@ mod continuity {
         }
     }
     fn simulate(times: impl IntoIterator<Item = i64>, failures: usize) -> (Route, Line) {
+        simulate_line(times, failures, false)
+    }
+    fn simulate_line(
+        times: impl IntoIterator<Item = i64>,
+        failures: usize,
+        history_down: bool,
+    ) -> (Route, Line) {
         let account = |id: &str| {
             serde_json::from_value::<Account>(json!({"app":{"id":"demo","secret":""},"id":id,"tenant":"sample","name":"test","refresh":null})).unwrap()
         };
@@ -264,17 +274,37 @@ mod continuity {
             Rule {
                 enabled: true,
                 dm: true,
+                verify: history_down,
                 ..Default::default()
             },
             0,
         );
-        let api = Line::default();
+        let api = Line {
+            history_down,
+            ..Line::default()
+        };
         api.failures.set(failures);
         let stop = AtomicBool::new(false);
         for now in times {
             route.poll_at(&api, &mut a, &b, 0, &stop, now);
         }
         (route, api)
+    }
+    #[test]
+    fn reliability_history_errors_do_not_create_search_gaps() {
+        let (r, api) = simulate_line((1..=2880).map(|n| n * 30_000), 0, true);
+        assert_eq!((r.stats.messages, api.deliveries.get()), (720, 720));
+        assert!(r.stats.uncovered.is_none() && !r.stats.gap);
+        assert_eq!(r.summary(86_400_000)[0].counts.gaps, 0);
+        assert!(r
+            .log
+            .iter()
+            .any(|e| e.warning && e.message.contains("复核")));
+        assert!(api
+            .ranges
+            .borrow()
+            .iter()
+            .all(|(lo, hi)| hi - lo <= 330_000));
     }
     #[test]
     fn day_of_overlapping_checks_bounds_memory_and_delivers_once() {
