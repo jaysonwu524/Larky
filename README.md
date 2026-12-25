@@ -5,6 +5,7 @@
   <a href="https://github.com/jaysonwu524/Larky/releases/tag/v0.9.14">下载 0.9.14 内测版</a> ·
   <a href="docs/10-setup-guide.md">飞书配置清单</a> ·
   <a href="docs/04-pilot.md">使用指南</a> ·
+  <a href="docs/14-v1-release-readiness.md">1.0.0 发布清单</a> ·
   <a href="https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml">构建记录</a>
 </p>
 
@@ -79,7 +80,7 @@ node docs/guide.mjs
 npm run tauri -- dev
 ```
 
-[GitHub Actions 工作流](.github/workflows/desktop.yml) 会在推送 main、版本标签、提交 PR 或手动运行时构建。首先生成 PDF 并运行界面测试，再并行打包。macOS 使用 Apple Silicon 构建机，Windows 使用 Ubuntu、MinGW 和 NSIS 交叉构建。两个安装包内嵌同一份 PDF，校验通过后生成合并下载包。构建无需飞书账号、模型密钥或签名证书。构建产物有保存期限，仓库维护者可在 Actions 选择 Run workflow 重新生成。
+[GitHub Actions 工作流](.github/workflows/desktop.yml) 会在推送 main、提交 PR 或手动运行时构建。版本标签不再重复启动整套桌面构建，发布验收工作流会单独检查已发布的 Windows 下载包。首先生成 PDF 并运行界面测试，再并行打包。macOS 使用 Apple Silicon 构建机，Windows 使用 Ubuntu、MinGW 和 NSIS 交叉构建。两个安装包内嵌同一份 PDF，校验通过后生成合并下载包。构建无需飞书账号、模型密钥或签名证书。构建产物有保存期限，仓库维护者可在 Actions 选择 Run workflow 重新生成。
 
 本机打包前先运行上面的前端构建和手册生成命令，创建 artifacts 目录并将 docs/guide.pdf 复制为对应版本的使用说明书。两端构建参数和校验步骤见工作流。发布后，[Windows 安装检查](.github/workflows/windows-trial.yml)会在全新 Windows 云端机器核对公开 ZIP、安装、启动、关窗驻留、覆盖保护、重装和卸载。企业策略与个人电脑上的实际体验仍需独立验收。
 

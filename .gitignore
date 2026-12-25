@@ -29,6 +29,7 @@ docs/*
 !docs/04-pilot.md
 !docs/07-calendar.md
 !docs/10-setup-guide.md
+!docs/14-v1-release-readiness.md
 !docs/tools06.png
 !docs/setup06.png
 !docs/period06.png
