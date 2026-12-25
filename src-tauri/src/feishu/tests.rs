@@ -203,10 +203,6 @@ fn end_to_end_probe_and_single_target_relay() {
     let receipt = json!({"code":0,"data":{"message_id":"om_ack"}});
     let detail = json!({"code":0,"data":{"items":[message("om_1","LB123")]}});
     let (api, h) = server(vec![
-        proof_token.clone(),
-        send_scope(),
-        proof_token.clone(),
-        receipt.clone(),
         page(true),
         detail.clone(),
         page(false),
@@ -220,21 +216,8 @@ fn end_to_end_probe_and_single_target_relay() {
     for i in 0..2 {
         b.run(&api, action("confirm", i), &c).unwrap()
     }
-    b.run(&api, action("challenge", 1), &c).unwrap();
-    let pin = b.slots[1]
-        .as_ref()
-        .unwrap()
-        .proof
-        .as_ref()
-        .unwrap()
-        .pin
-        .clone();
-    let mut verify = action("verify", 1);
-    verify.pin = Some("bad".into());
-    assert!(b.run(&api, verify, &c).is_err());
-    let mut verify = action("verify", 1);
-    verify.pin = Some(pin);
-    b.run(&api, verify, &c).unwrap();
+    assert!(b.run(&api, action("challenge", 1), &c).is_err());
+    assert!(b.run(&api, action("verify", 1), &c).is_err());
     b.run(&api, action("start", 0), &c).unwrap();
     let t = b.slots[0].as_mut().unwrap().trial.as_mut().unwrap();
     t.since = Utc::now() - chrono::Duration::minutes(1);
@@ -247,13 +230,13 @@ fn end_to_end_probe_and_single_target_relay() {
     b.run(&api, send(), &c).unwrap();
     assert!(b.run(&api, send(), &c).is_err());
     let r = h.join().unwrap();
-    let r = &r[2..];
-    assert!(r[2].1.contains("Bearer test-user") && r[4].0.contains("page_token=next"));
-    assert!(r[7].2.contains("app_b") && !r[7].2.contains("app_a"));
-    assert!(r[8].1.contains("Bearer target-bot"));
-    let body: Value = serde_json::from_str(&r[8].2).unwrap();
+    assert_eq!(r.len(), 7);
+    assert!(r[0].1.contains("Bearer test-user") && r[2].0.contains("page_token=next"));
+    assert!(r[5].2.contains("app_b") && !r[5].2.contains("app_a"));
+    assert!(r[6].1.contains("Bearer target-bot"));
+    let body: Value = serde_json::from_str(&r[6].2).unwrap();
     assert_eq!(body["receive_id"], "ou_other");
-    assert!(r[8].2.contains("匹配 1 条") && !r[8].2.contains("LB123"));
+    assert!(r[6].2.contains("匹配 1 条") && !r[6].2.contains("LB123"));
 }
 #[test]
 fn errors_redacted_and_incomplete_results_visible() {
@@ -1205,26 +1188,46 @@ fn expired_day_run_cannot_poll_on_reload() {
     assert!(!b.expire());
 }
 #[test]
-fn fresh_proof_required_on_enable_for_every_destination_only() {
+fn enable_and_reopen_check_each_recipient_without_sending_any_card() {
     let mut b = bound();
     third(&mut b);
     let r = Rule {
         enabled: true,
         dm: true,
         also: 4,
+        verify: true,
+        interval: 60,
         ..Default::default()
     };
-    b.slots[2].as_mut().unwrap().preflight = None;
-    assert!(b.update(0, "enable", Some(r)).unwrap_err().contains("预检"));
-    ready_slot(b.slots[2].as_mut().unwrap());
-    b.slots[1].as_mut().unwrap().preflight = Some(Started::slept(901));
-    assert!(b.update(0, "enable", Some(r)).is_err());
-    ready_slot(b.slots[1].as_mut().unwrap());
-    b.update(0, "enable", Some(r)).unwrap();
-    b.slots[1].as_mut().unwrap().preflight = None;
-    assert!(b.validate(0, r).is_ok());
-    b.update(0, "suspend_one", None).unwrap();
-    b.update(0, "resume_one", None).unwrap();
+    for x in b.slots.iter_mut().flatten() {
+        x.verified = false;
+        x.preflight = None;
+        x.scopes = None;
+    }
+    let (api, h) = server(vec![
+        bot(),
+        send_scope(),
+        bot(),
+        json!({"code":0,"data":{"scopes":[]}}),
+    ]);
+    assert!(b
+        .enable_checked(&api, 0, "enable", r)
+        .unwrap_err()
+        .contains("发送权限"));
+    assert!(!b.routes[0].rule.enabled && !b.slots[1].as_ref().unwrap().verified);
+    h.join().unwrap();
+    for _ in 0..2 {
+        let (api, h) = server(vec![bot(), send_scope(), bot(), send_scope()]);
+        b.enable_checked(&api, 0, "enable", r).unwrap();
+        assert!(h
+            .join()
+            .unwrap()
+            .iter()
+            .all(|x| !x.0.contains("/im/v1/messages")));
+        assert!(b.routes[0].rule.enabled && b.slots[1].as_ref().unwrap().preflight.is_none());
+        b.update(0, "stop", None).unwrap();
+        assert!(b.routes[0].rule.verify && b.routes[0].rule.interval == 60);
+    }
 }
 #[test]
 fn only_bot_receipt_grants_preflight_without_changing_trust() {
@@ -1235,12 +1238,14 @@ fn only_bot_receipt_grants_preflight_without_changing_trust() {
     let requests = h.join().unwrap();
     assert!(requests[3].2.contains("接收测试卡") && requests[3].2.contains("ou_other"));
     let x = b.slots[1].as_ref().unwrap();
-    assert!(x.preflight_ok() && x.trust.at == 0 && x.proof.is_none());
+    assert!(x.preflight_ok() && x.trust.at == 0);
     assert!(b
         .run(&api, action("preflight", 1), &c)
         .unwrap_err()
         .contains("一分钟"));
-    b.run(&api, action("revoke", 1), &c).unwrap();
+    b.slots[1].as_mut().unwrap().verified = false;
+    assert!(b.slots[1].as_ref().unwrap().preflight_ok());
+    b.slots[1].as_mut().unwrap().confirmed = false;
     assert!(!b.slots[1].as_ref().unwrap().preflight_ok());
 }
 #[test]
@@ -1581,12 +1586,14 @@ fn rejected_continuation_keeps_fresh_candidates_and_restarts_from_head() {
             json!({"code":0,"data":{"items":[],"has_more":true,"page_token":format!("opaque{k}")}}),
         );
     }
+    // Rechecking the same message must return the same creation timestamp.
+    let new_message = detail("om_new", "secret");
     pages.extend([
         hits(false, &["om_new"]),
         json!({"code":9499}),
         hits(false, &[]),
-        detail("om_new", "secret"),
-        detail("om_new", "secret"),
+        new_message.clone(),
+        new_message,
         bot(),
         ack(),
     ]);
@@ -1675,27 +1682,17 @@ fn burst_121_plus_new_head_drains_without_duplicates() {
 }
 
 #[test]
-fn waking_up_refreshes_before_search_and_drops_expired_proof() {
+fn waking_up_refreshes_before_search() {
     let mut b = bound();
     start(&mut b, 0, false, Mode::Count);
     let origin = b.slots[0].as_mut().unwrap();
     origin.user.expires = deadline(&json!({"expires_in":7200}), Started::slept(7201)).unwrap();
-    origin.proof = Some(crate::Proof {
-        issued: Started::slept(301),
-        pin: "unused".into(),
-        tries: 0,
-    });
-    assert!(!b.snapshot()[0].as_ref().unwrap().pending);
     let (api, h) = server(vec![
         json!({"code":0,"access_token":"woken","refresh_token":"rotated","expires_in":7200}),
         json!({"code":0,"data":{"open_id":"ou_self","tenant_key":"source"}}),
         hits(false, &[]),
     ]);
     let stop = AtomicBool::new(false);
-    assert!(b
-        .run(&api, action("verify", 0), &stop)
-        .unwrap_err()
-        .contains("失效"));
     b.tick(&api, 0, &stop);
     assert!(!b.routes[0].stats.warning);
     let requests = h.join().unwrap();
@@ -1765,4 +1762,22 @@ fn unchanged_preflight_skips_vault_and_failed_writes_stop_routes() {
     assert!(!recovered.slots[1].as_ref().unwrap().trusted());
     assert!(!recovered.routes[0].rule.enabled && !recovered.vault.retryable);
     recovered.forget().unwrap();
+}
+
+#[test]
+fn confirmation_saves_only_valid_account_names() {
+    let mut b = bound();
+    b.slots[0].as_mut().unwrap().confirmed = false;
+    let c = AtomicBool::new(false);
+    let (api, h) = server(vec![]);
+    let confirm = |s: &str| Input {
+        alias: Some(s.into()),
+        ..action("confirm", 0)
+    };
+    assert!(b.run(&api, confirm("a\nb"), &c).is_err());
+    assert!(!b.slots[0].as_ref().unwrap().confirmed);
+    b.run(&api, confirm("  研发部  "), &c).unwrap();
+    assert_eq!(b.routes[0].alias, "研发部");
+    assert!(b.slots[0].as_ref().unwrap().confirmed);
+    assert!(h.join().unwrap().is_empty());
 }

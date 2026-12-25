@@ -153,7 +153,7 @@ pub fn plan_named(
     }
     events.sort_by_key(|e| e.start);
     let mut out = Vec::new();
-    let footer = format!("Lark Bridge  ·  本机时间 UTC{}", local(now).format("%:z"));
+    let footer = format!("Larky  ·  本机时间 UTC{}", local(now).format("%:z"));
     let mut due = Vec::new();
     let mut next = Vec::new();
 
@@ -310,7 +310,7 @@ impl Agenda {
                     "orange",
                     &info,
                     &[],
-                    "Lark Bridge  ·  本机时间",
+                    "Larky  ·  本机时间",
                 ),
             })
         }

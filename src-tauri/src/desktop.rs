@@ -13,7 +13,6 @@ pub struct Panel {
     extras: [work::Prefs; MAX],
     contacts: [Vec<String>; MAX],
     trusted: [bool; MAX],
-    awaiting_pin: [bool; MAX],
     preflight: [bool; MAX],
     groups: [Vec<(String, bool)>; MAX],
     filters: [Vec<monitor::Filter>; MAX],
@@ -100,7 +99,7 @@ impl Bridge {
             return Err("请先绑定并确认两个可续期的账号。".into());
         }
         if !self.slots[j].as_ref().unwrap().trusted() {
-            return Err("请先完成目标账号的接收验证。".into());
+            return Err("旧版接收授权已失效，请关闭该方向后重新开启。".into());
         }
         if self.slots[j]
             .as_ref()
@@ -135,10 +134,6 @@ impl Bridge {
                     (x.user.renewable(), x.user.refresh_until)
                 })
             }),
-            awaiting_pin: self
-                .slots
-                .each_ref()
-                .map(|s| s.as_ref().is_some_and(Slot::waiting_for_pin)),
             preflight: self
                 .slots
                 .each_ref()
@@ -301,6 +296,60 @@ impl Bridge {
         }
         Ok(())
     }
+    // Only an explicit new direction grants access. Loading a revoked or expired
+    // legacy recipient never resumes its routes, and a scope query sends no card.
+    pub(crate) fn enable_checked(&mut self, api: &Api, i: usize, op: &str, r: Rule) -> Result<()> {
+        if i >= MAX
+            || !r.enabled
+            || !matches!(op, "enable" | "enable_day")
+            || self.work.is_some()
+            || self.routes[i].rule.enabled
+            || self.routes[i].paused
+            || !self.vault.error.is_empty()
+        {
+            return Err("请先处理保存错误、关闭原方向或切回按各方向设置。".into());
+        }
+        if !self.slots[i]
+            .as_ref()
+            .is_some_and(|s| s.confirmed && s.user.renewable())
+        {
+            return Err("请先连接并确认来源账号。".into());
+        }
+        let mut grants = Vec::new();
+        for j in 0..MAX {
+            if !work::allowed(i, r, j) {
+                continue;
+            }
+            let slot = self.slots[j]
+                .as_ref()
+                .filter(|s| s.confirmed && s.user.renewable())
+                .ok_or_else(|| format!("请先确认接收账号 {}。", letter(j)))?;
+            let scopes = api
+                .scopes(&slot.user.app, false)
+                .map_err(|e| format!("无法检查接收账号 {} 的机器人权限。{e}", letter(j)))?;
+            if !scopes.iter().any(|v| v == "im:message:send_as_bot") {
+                return Err(format!("账号 {} 缺少机器人发送权限。请启用机器人，开通 im:message:send_as_bot 并发布应用。",letter(j)));
+            }
+            grants.push((j, scopes));
+        }
+        let mut old = Vec::new();
+        for (j, scopes) in grants {
+            let x = self.slots[j].as_mut().unwrap();
+            old.push((j, x.verified, x.trust, x.scopes.replace(scopes)));
+            x.verified = true;
+            x.trust = Default::default();
+        }
+        let result = self.update(i, op, Some(r));
+        if result.is_err() {
+            for (j, verified, trust, scopes) in old {
+                let x = self.slots[j].as_mut().unwrap();
+                x.verified = verified;
+                x.trust = trust;
+                x.scopes = scopes;
+            }
+        }
+        result
+    }
     pub(crate) fn update(&mut self, i: usize, op: &str, rule: Option<Rule>) -> Result<()> {
         match op {
             "enable" | "enable_day" => {
@@ -335,12 +384,11 @@ impl Bridge {
                             .as_ref()
                             .is_some_and(|x| x.confirmed && x.trusted() && x.user.renewable())
                     {
-                        return Err(format!("请先验证接收账号 {}", letter(j)));
+                        return Err(format!("请确认接收账号 {}", letter(j)));
                     }
-                    if work::allowed(i, r, j)
-                        && !self.slots[j].as_ref().is_some_and(Slot::preflight_ok)
+                    if work::allowed(i, r, j) && !self.slots[j].as_ref().is_some_and(Slot::can_send)
                     {
-                        return Err(format!("请先为接收账号 {} 完成机器人预检。", letter(j)));
+                        return Err(format!("接收账号 {} 缺少机器人发送权限。", letter(j)));
                     }
                 }
                 self.routes[i].set(r, now);
@@ -426,6 +474,10 @@ impl Bridge {
             "forget" => return self.forget(),
             _ => return Err("不支持的规则操作。".into()),
         }
+        if matches!(op, "pause" | "stop") && !self.routes.iter().any(|r| r.rule.enabled || r.paused)
+        {
+            self.work = None;
+        }
         if self.vault.enabled {
             self.save()?
         }
@@ -500,12 +552,7 @@ pub async fn controls(
                 }
             }
             "alias" => {
-                let name = alias.unwrap_or_default();
-                let name = name.trim();
-                if name.chars().count() > 16 || name.chars().any(char::is_control) {
-                    return Err("别名最多 16 字。".into());
-                }
-                b.routes[index].alias = name.to_owned();
+                b.routes[index].alias = account_alias(&alias.unwrap_or_default())?;
                 if b.vault.enabled {
                     b.save()?
                 }
@@ -540,7 +587,19 @@ pub async fn controls(
             "save" if cfg!(debug_assertions) => return Err("仅安装版可保存授权。".into()),
             _ => {
                 let paused = b.routes.each_ref().map(|r| r.paused);
-                b.update(index, &op, rule)?;
+                if matches!(op.as_str(), "enable" | "enable_day") {
+                    if let Err(e) = b.enable_checked(
+                        &state.delivery_api()?,
+                        index,
+                        &op,
+                        rule.ok_or("缺少提醒设置")?,
+                    ) {
+                        b.incident(Some(index), "开启转发", &e);
+                        return Err(e);
+                    }
+                } else {
+                    b.update(index, &op, rule)?;
+                }
                 if op == "resume" || op == "resume_one" {
                     for (i, was) in paused.into_iter().enumerate() {
                         if was && b.routes[i].rule.enabled {
@@ -717,7 +776,7 @@ pub fn launch(runtime: Runtime) {
             work::setup
         ])
         .build(tauri::generate_context!())
-        .expect("无法启动 Lark Bridge")
+        .expect("无法启动 Larky")
         .run(|_app, event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {

@@ -14,7 +14,6 @@ impl Slot {
     }
     pub fn preflight_ok(&self) -> bool {
         self.confirmed
-            && self.trusted()
             && self.can_send()
             && self
                 .preflight
@@ -135,9 +134,6 @@ impl Bridge {
             changed |= route.finish_if_due(now);
         }
         for x in self.slots.iter_mut().flatten() {
-            if x.proof.is_some() && !x.waiting_for_pin() {
-                x.proof = None;
-            }
             if x.verified && !x.trusted() {
                 x.verified = false;
                 changed = true
@@ -157,7 +153,7 @@ impl Bridge {
                 let r = &mut self.routes[i];
                 r.suspend();
                 r.stats.warning = true;
-                r.stats.message = "接收验证失效，请重新验证后恢复。".into();
+                r.stats.message = "旧版接收授权已到期，请关闭该方向后重新开启。".into();
                 r.mark();
                 changed = true;
             }

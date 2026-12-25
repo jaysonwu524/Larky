@@ -125,7 +125,7 @@ pub fn self_check() -> Result<Vec<Check>> {
         let (name, ok) = if mode == Mode::Count {
             (
                 "计数提醒不含聊天原文",
-                sent == "Lark Bridge · 账号 A\n1 条新私聊 Lark Bridge · 账号 A\n2 条新私聊",
+                sent == "Larky · 账号 A\n1 条新私聊 Larky · 账号 A\n2 条新私聊",
             )
         } else {
             (
@@ -170,7 +170,7 @@ pub fn self_check() -> Result<Vec<Check>> {
         name: "日历去重和私密标题隐藏",
         ok: reminders.len() == 1 && !reminders[0].card.to_string().contains("hidden calendar"),
     });
-    let card = cards::message("Lark Bridge · 账号 B\n2 条新私聊");
+    let card = cards::message("Larky · 账号 B\n2 条新私聊");
     results.push(Check {
         name: "卡片来源与纯文本组件",
         ok: card["header"]["title"]["content"]

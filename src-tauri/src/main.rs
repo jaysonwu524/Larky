@@ -30,18 +30,14 @@ use std::{
 };
 use tauri::State;
 
-struct Proof {
-    pin: String,
-    issued: Started,
-    tries: u8,
-}
-impl Slot {
-    fn waiting_for_pin(&self) -> bool {
-        self.proof
-            .as_ref()
-            .is_some_and(|p| p.issued.elapsed() < Duration::from_secs(300))
+fn account_alias(value: &str) -> Result<String> {
+    let name = value.trim();
+    if name.chars().count() > 16 || name.chars().any(char::is_control) {
+        return Err("别名最多 16 字，不能包含控制字符。".into());
     }
+    Ok(name.to_owned())
 }
+
 struct Trial {
     marker: String,
     since: DateTime<Utc>,
@@ -60,8 +56,7 @@ struct Slot {
     trust: work::Trust,
     scopes: Option<Vec<String>>,
     confirmed: bool,
-    proof: Option<Proof>,
-    last_challenge: Option<Instant>,
+    last_test_card: Option<Instant>,
     preflight: Option<Started>,
     verified: bool,
     trial: Option<Trial>,
@@ -89,7 +84,6 @@ struct Runtime {
 }
 #[derive(Serialize)]
 struct View {
-    trust: work::Trust,
     scopes: Option<Vec<String>>,
     refresh_until: Option<i64>,
     calendar: bool,
@@ -99,7 +93,6 @@ struct View {
     confirmed: bool,
     verified: bool,
     renewable: bool,
-    pending: bool,
     trial: Option<TrialView>,
 }
 #[derive(Serialize)]
@@ -116,13 +109,12 @@ struct TrialView {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    alias: Option<String>,
     target: Option<usize>,
-    days: Option<i32>,
     op: String,
     index: usize,
     app: Option<String>,
     secret: Option<String>,
-    pin: Option<String>,
     group: Option<bool>,
     keyword: Option<bool>,
     external: Option<bool>,
@@ -146,7 +138,6 @@ impl Bridge {
             .take(self.count())
             .map(|s| {
                 s.as_ref().map(|x| View {
-                    trust: x.trust,
                     scopes: x.scopes.clone(),
                     refresh_until: x.user.refresh_until,
                     calendar: x.calendar,
@@ -156,7 +147,6 @@ impl Bridge {
                     confirmed: x.confirmed,
                     verified: x.trusted(),
                     renewable: x.user.renewable(),
-                    pending: x.waiting_for_pin(),
                     trial: x.trial.as_ref().map(|t| TrialView {
                         marker: t.marker.clone(),
                         since: t.since.timestamp_millis(),
@@ -193,8 +183,7 @@ impl Bridge {
             confirmed: false,
             calendar: false,
             verified: false,
-            proof: None,
-            last_challenge: None,
+            last_test_card: None,
             preflight: None,
             trial: None,
             analysis: None,
@@ -218,26 +207,6 @@ impl Bridge {
                 }
                 return Ok(());
             }
-            "revoke" | "trust" => {
-                let x = self.slots[i].as_mut().ok_or("请先连接账号")?;
-                if q.op == "revoke" {
-                    x.verified = false;
-                    x.proof = None;
-                    x.trust.at = 0;
-                    x.preflight = None;
-                } else {
-                    let days = q
-                        .days
-                        .filter(|v| (-1..=3650).contains(v))
-                        .ok_or("请选择有效周期")?;
-                    if !x.trusted() {
-                        x.verified = false;
-                    }
-                    x.trust.days = days;
-                }
-                self.expire();
-                return Ok(());
-            }
             "relay" => {
                 let j = q.target.unwrap_or(if i == 0 { 1 } else { 0 });
                 let Ok([from, to]) = self.slots.get_disjoint_mut([i, j]) else {
@@ -245,8 +214,8 @@ impl Bridge {
                 };
                 let target = to
                     .as_ref()
-                    .filter(|s| s.confirmed && s.trusted())
-                    .ok_or("请先在接收账号完成机器人验证。")?;
+                    .filter(|s| s.confirmed && s.user.renewable())
+                    .ok_or("请先确认接收账号是本人。")?;
                 let source = from
                     .as_mut()
                     .filter(|s| s.confirmed)
@@ -276,14 +245,16 @@ impl Bridge {
                     return Err("测试结果已变化，请重新检查。".into());
                 }
                 let text = format!(
-                    "Lark Bridge 联调 · 账号 {}\n匹配 {} 条{}测试消息。",
+                    "Larky 联调 · 账号 {}\n匹配 {} 条{}测试消息。",
                     letter(i),
                     result.dm + result.at,
                     if t.group { "群内 @我" } else { "私聊" }
                 );
                 // A timeout cannot prove that a card was not sent. Never reuse
                 // the same manual trial with another destination after submission.
-                match api.send_if(&target.user, &text, &t.uuid, || target.trusted()) {
+                match api.send_if(&target.user, &text, &t.uuid, || {
+                    target.confirmed && target.user.renewable()
+                }) {
                     Ok(()) => t.sent = true,
                     Err(e) if feishu::not_submitted(&e) => return Err(e),
                     Err(e) => {
@@ -305,7 +276,15 @@ impl Bridge {
             .map(|s| s.user.tenant.clone());
         let x = self.slots[i].as_mut().ok_or("请先连接账号。")?;
         if q.op == "confirm" {
+            if x.confirmed {
+                return Ok(());
+            }
+            if let Some(alias) = q.alias {
+                self.routes[i].alias = account_alias(&alias)?;
+            }
             x.confirmed = true;
+            x.verified = true;
+            x.trust = Default::default();
             return Ok(());
         }
         if !x.confirmed {
@@ -317,7 +296,6 @@ impl Bridge {
                 x.scopes = fresh.as_ref().ok().cloned();
                 if !x.can_send() {
                     x.preflight = None;
-                    x.proof = None;
                 }
                 fresh?;
             }
@@ -325,27 +303,15 @@ impl Bridge {
                 api.scopes(&x.user.app, true)?;
                 x.scopes = None;
                 x.preflight = None;
-                x.proof = None;
             }
             "renew" => api.renew(&mut x.user)?,
-            "challenge" | "preflight" => {
-                let test = q.op == "preflight";
-                if test && !x.trusted() {
-                    return Err("请先完成接收验证。".into());
-                }
-                if !test && x.trusted() {
-                    return Err("此账号已验证。".into());
-                }
-                if x.last_challenge
+            "preflight" => {
+                if x.last_test_card
                     .is_some_and(|at| at.elapsed() < Duration::from_secs(60))
                 {
                     return Err("请在一分钟后重试。".into());
                 }
-                let pin = rand::random_range(100000..1000000).to_string();
-                // Invalidate the previous code even if Feishu accepts the new card
-                // but its response is lost. The cooldown outlives the challenge.
-                x.proof = None;
-                x.last_challenge = Some(Instant::now());
+                x.last_test_card = Some(Instant::now());
                 x.preflight = None;
                 x.scopes = None;
                 x.scopes = Some(api.scopes(&x.user.app, false)?);
@@ -356,56 +322,22 @@ impl Bridge {
                     );
                 }
                 let issued = Started::now();
-                if test {
-                    api.send_card(
-                        &x.user,
-                        cards::build(
-                            "Lark Bridge · 机器人预检",
-                            "blue",
-                            "这是一张接收测试卡",
-                            &[],
-                            "无需回复 · 未附带聊天内容",
-                        ),
-                        &feishu::uuid(),
-                        || x.trusted(),
-                    )
-                    .map_err(|e| {
-                        format!("预检未通过，请先核对飞书是否收到卡片，再检查机器人和发布范围。{e}")
-                    })?;
-                    x.preflight = Some(issued);
-                    return Ok(());
-                }
-                api.send(
+                api.send_card(
                     &x.user,
-                    &format!(
-                        "Lark Bridge 本机验证 · {pin}\n仅用于核对当前测试账号，5 分钟内有效。"
+                    cards::build(
+                        "Larky · 机器人预检",
+                        "blue",
+                        "这是一张接收测试卡",
+                        &[],
+                        "无需回复 · 未附带聊天内容",
                     ),
                     &feishu::uuid(),
-                )?;
-                x.proof = Some(Proof {
-                    pin,
-                    issued,
-                    tries: 0,
-                });
-            }
-            "verify" => {
-                let p = x.proof.as_mut().ok_or("请先发送验证消息。")?;
-                if p.issued.elapsed() >= Duration::from_secs(300) || p.tries >= 5 {
-                    x.proof = None;
-                    return Err("验证已失效，请重新发送。".into());
-                }
-                p.tries += 1;
-                if q.pin.as_ref() != Some(&p.pin) {
-                    if p.tries >= 5 {
-                        x.proof = None;
-                        return Err("已达到 5 次尝试上限，请重新发送。".into());
-                    }
-                    return Err("验证码不匹配，请核对接收账号。".into());
-                }
-                x.preflight = Some(p.issued);
-                x.verified = true;
-                x.trust.at = Utc::now().timestamp();
-                x.proof = None;
+                    || x.confirmed && x.user.renewable(),
+                )
+                .map_err(|e| {
+                    format!("预检未通过，请先核对飞书是否收到卡片，再检查机器人和发布范围。{e}")
+                })?;
+                x.preflight = Some(issued);
             }
             "start" => {
                 x.trial = Some(Trial {
@@ -518,7 +450,6 @@ impl Runtime {
             x.user = next;
             x.calendar = calendar;
             x.preflight = None;
-            x.proof = None;
             x.scopes = None;
             x.analysis = None;
             if b.vault.enabled {
@@ -536,8 +467,7 @@ impl Runtime {
 #[tauri::command]
 async fn operate(runtime: State<'_, Runtime>, input: Input) -> Result<Vec<Option<View>>> {
     let state = runtime.inner().clone();
-    let transition =
-        matches!(input.op.as_str(), "disconnect" | "revoke" | "trust").then(|| state.transition());
+    let transition = matches!(input.op.as_str(), "disconnect").then(|| state.transition());
     tauri::async_runtime::spawn_blocking(move || {
         let _transition = transition;
         let api = state.delivery_api()?;
@@ -554,17 +484,12 @@ async fn operate(runtime: State<'_, Runtime>, input: Input) -> Result<Vec<Option
         let mut b = state.inner.lock().map_err(|_| "操作中断，请重启。")?;
         let before = b.revisions();
         let confirm = input.op == "confirm";
-        let scope_check = matches!(
-            input.op.as_str(),
-            "challenge" | "preflight" | "audit" | "apply"
-        );
-        let proof = matches!(input.op.as_str(), "verify" | "trust" | "revoke" | "confirm");
+        let scope_check = matches!(input.op.as_str(), "preflight" | "audit" | "apply");
         let disconnect =
             input.op == "disconnect" && b.slots.get(input.index).is_some_and(Option::is_some);
         let i = input.index;
         let phase = match input.op.as_str() {
             "preflight" => "机器人预检",
-            "challenge" | "verify" => "接收验证",
             "audit" | "apply" => "权限检查",
             "renew" => "授权续期",
             "start" | "probe" => "收发测试",
@@ -596,7 +521,7 @@ async fn operate(runtime: State<'_, Runtime>, input: Input) -> Result<Vec<Option
             b.save()?;
         } else if b.vault.enabled
             && (!disconnect
-                && (before != b.revisions() || scope_check || (proof && result.is_ok())))
+                && (before != b.revisions() || scope_check || (confirm && result.is_ok())))
         {
             b.save()?;
         }

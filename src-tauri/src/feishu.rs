@@ -229,9 +229,6 @@ impl Api {
             .filter_map(|s| s["scope_name"].as_str().map(str::to_string))
             .collect())
     }
-    pub fn send(&self, to: &Account, text: &str, uuid: &str) -> Result<()> {
-        self.send_if(to, text, uuid, || true)
-    }
     pub fn send_if(
         &self,
         to: &Account,

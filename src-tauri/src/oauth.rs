@@ -134,12 +134,12 @@ pub fn with_calendar(
         let (status, body) = if result.is_some() {
             (
                 "200 OK",
-                "浏览器步骤已结束。请返回 Lark Bridge 查看登录结果，勿刷新此页。",
+                "浏览器步骤已结束。请返回 Larky 查看登录结果，勿刷新此页。",
             )
         } else {
             ("400 Bad Request", "无效回调，请回到原授权窗口。")
         };
-        let body=format!("<!doctype html><html lang=zh-CN><meta charset=utf-8><title>Lark Bridge · 返回应用</title><p>{body}</p><script>history.replaceState(null,'','/oauth/callback')</script></html>");
+        let body=format!("<!doctype html><html lang=zh-CN><meta charset=utf-8><title>Larky · 返回应用</title><p>{body}</p><script>history.replaceState(null,'','/oauth/callback')</script></html>");
         let _=write!(stream,"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{body}",body.len());
         if let Some(r) = result {
             return r.map(|code| (code, auth.verifier));

@@ -107,7 +107,6 @@ function App() {
             ? {
                 ...x,
                 verified: !!ctl.panel.trusted?.[k],
-                pending: ctl.panel.awaiting_pin?.[k] ?? x.pending,
                 renewable: ctl.panel.refresh?.[k]?.[0] ?? x.renewable,
                 refresh_until: ctl.panel.refresh?.[k]
                   ? ctl.panel.refresh[k][1]
@@ -116,16 +115,17 @@ function App() {
             : null,
         ),
       );
-  }, [ctl.panel.trusted?.join(), ctl.panel.refresh?.join(), ctl.panel.awaiting_pin?.join()]);
+  }, [ctl.panel.trusted?.join(), ctl.panel.refresh?.join()]);
   const running = ctl.panel.rules.some((r) => r.enabled);
   const ready = slots.filter((s) => s?.confirmed && s.renewable).length >= 2;
   const started = running || ctl.panel.paused.some(Boolean);
   const initialView = useRef(true);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
   useEffect(() => {
-    if (!initialView.current || !ctl.panel.trusted) return;
+    if (!initialView.current || !accountsLoaded || !ctl.panel.trusted) return;
     initialView.current = false;
-    if (started) setPage(5);
-  }, [started, ctl.panel.trusted]);
+    if (started || ready) setPage(5);
+  }, [started, ready, accountsLoaded, ctl.panel.trusted]);
   const needsAccounts = !started && !ready;
   const needsAttention = !!(
     ctl.problem ||
@@ -142,9 +142,8 @@ function App() {
     const timer = setTimeout(() => setNote(""), 5200);
     return () => clearTimeout(timer);
   }, [note]);
-  function jumpToAccount(k: number, purpose?: "calendar" | "verify") {
+  function jumpToAccount(k: number, purpose?: "calendar") {
     const options = purpose === "calendar";
-    if (purpose === "verify" && k < 2) setChosen(k);
     change(0);
     if (options)
       requestAnimationFrame(() => {
@@ -205,16 +204,20 @@ function App() {
       const next = await invoke<Slots>("operate", { input: q });
       if (q.op === "disconnect" || q.op === "connect") drafts.current = {};
       acceptSlots(next);
+      if (q.op === "status") setAccountsLoaded(true);
       void ctl.refresh();
       if (q.op === "connect" || q.op === "disconnect")
         setPrepared((prev) => prev.map((v, k) => (q.index === k ? null : v)));
       if (msg) setNote(msg);
-      if (q.op === "challenge" || q.op === "connect" || q.op === "confirm")
+      if (q.op === "connect" || q.op === "confirm")
         requestAnimationFrame(() => {
+          if (q.op === "confirm" && next.length === 2 && next.every(x => x?.confirmed && x.renewable)) {
+            window.scrollTo(0, 0);
+            document.querySelector<HTMLButtonElement>(".quickStart .primary")?.focus({preventScroll: true});
+            return;
+          }
           const card = document.getElementById("account-" + q.index);
-          if (q.op === "challenge")
-            card?.querySelector<HTMLInputElement>('[name="pin"]')?.focus();
-          else card?.scrollIntoView({ block: "nearest" });
+          card?.scrollIntoView({ block: "nearest" });
         });
     } catch (e) {
       setError(String(e));
@@ -269,7 +272,7 @@ function App() {
       if (page === 3) direction(k);
       change(page);
       if (failed)
-        setError("快捷操作未完成，请检查登录启动、账号验证和保存状态。");
+        setError("快捷操作未完成，请检查登录启动、账号授权和保存状态。");
       void ctl.refresh();
     }
     window.addEventListener("bridge:navigate", navigate);
@@ -301,29 +304,13 @@ function App() {
   }
   function preflight(k: number) {
     const x = slots[k];
-    if (!x?.confirmed || !x.verified) return;
+    if (!x?.confirmed || !x.renewable) return;
     confirm(
       "检查接收账号 " + letter(k) + " 的机器人？",
       "查询发送权限，通过后只向 " + (ctl.panel.aliases[k] || x.name) +
-        "（尾号 " + x.suffix + "）本人私发一张测试卡。卡片不含聊天内容，不会开启转发或改变验证码周期。",
+        "（尾号 " + x.suffix + "）本人私发一张测试卡。卡片不含聊天内容，不会开启转发。",
       "发送一张测试卡",
-      () => run({ op: "preflight", index: k }, "飞书已受理测试卡，15 分钟内可开启新规则。"),
-    );
-  }
-  function challenge(k: number) {
-    confirm(
-      "核对接收账号 " + letter(k),
-      "检查机器人发送权限后，私发一条 6 位测试码给 " +
-        (ctl.panel.aliases[k] || slots[k]?.name) +
-        "（尾号 " +
-        slots[k]?.suffix +
-        "）。不读取或转发聊天内容。",
-      "发送测试码",
-      () =>
-        run(
-          { op: "challenge", index: k },
-          "已请求发送，请到对应飞书账号查看。",
-        ),
+      () => run({ op: "preflight", index: k }, "飞书已受理测试卡，请查看对应账号的机器人会话。"),
     );
   }
   function relay() {
@@ -332,7 +319,7 @@ function App() {
       "确认发送一条测试提醒",
       [
         letter(i) + " → " + letter(target) + "　" + to.name + " · " + to.suffix,
-        "Lark Bridge 联调 · 账号 " + letter(i),
+        "Larky 联调 · 账号 " + letter(i),
         "匹配 " +
           (res.at + res.dm) +
           " 条" +
@@ -358,8 +345,8 @@ function App() {
       {
         op: "connect",
         index: connecting,
-        app: String(form.get("app")),
-        secret: String(form.get("secret")),
+        app: String(form.get("app")).trim(),
+        secret: String(form.get("secret")).trim(),
       },
       "已返回登录身份，请先核对姓名和标识。",
     );
@@ -383,11 +370,11 @@ function App() {
     <div className="window">
       <aside>
         <div className="brand">
-          <img className="logo" src="/lark-bridge.svg" alt="" />
-          Lark Bridge
+          <img className="logo" src="/larky.svg" alt="" />
+          Larky
         </div>
         <nav aria-label="主导航">
-          {[0, 3, 5].map(navItem)}
+          {[5, 0, 3].map(navItem)}
           <button
             className={
               "toolsToggle " +
@@ -406,26 +393,28 @@ function App() {
           </div>
         </nav>
         <div className="foot">
-          {started && (
+          {started ? (
             <button
               className="stopAll"
               disabled={ctl.working || !!busy}
               onClick={() =>
                 confirm(
                   "关闭全部转发方向？",
-                  "所有已开启和已暂停的方向都会关闭。之后需逐个重新开启。只想暂时安静一下，可在运行概览选择「暂停转发」。",
+                  "保留所有规则，关闭后可在「运行概览」重新开启。临时停用可选「暂停转发」。",
                   "全部关闭",
-                  () => ctl.edit("pause"),
+                  async () => { if (await ctl.edit("pause")) change(5); },
                 )
               }
             >
               停止全部转发
             </button>
+          ) : ready && page !== 5 && page !== 3 && (page !== 0 || slots.length > 2) && !ctl.panel.protected && (
+            <button className="outline startAll" onClick={() => change(5)}>开启转发 <IconArrowRight /></button>
           )}
           <nav aria-label="设置与帮助">{[4, 10].map(navItem)}</nav>
           <div className="version">
             <IconDeviceDesktop />
-              桌面版 · 0.9.6
+              桌面版 · 0.9.8
           </div>
         </div>
       </aside>
@@ -463,6 +452,9 @@ function App() {
               {ctl.panel.error && page !== 4 && <button className="link" onClick={()=>change(4)}>处理本机连接</button>}
             </div>
           )}
+          {ctl.activating && <div role="status" className="banner progressNotice">
+            <IconLoader2 className="spin" />正在检查机器人发送权限…
+          </div>}
           {busy && (
             <div role="status" className="banner progressNotice">
               <IconLoader2 className="spin" />
@@ -518,7 +510,7 @@ function App() {
               )}
               {needsAccounts && (page === 3 || page === 5) && (
                 <section className="firstEmpty">
-                  <img src="/lark-bridge.svg" alt="" width={66} />
+                  <img src="/larky.svg" alt="" width={66} />
                   <h2>先连接两个飞书账号</h2>
                   <p>确认消息来源和接收方后，就能开启私聊提醒。</p>
                   <button className="primary" onClick={() => change(0)}>
@@ -550,7 +542,6 @@ function App() {
                 <Automation
                   key={i}
                   i={i}
-                  preflight={preflight}
                   drafts={drafts.current}
                   testGroup={(outside) => {
                     groupIntent.current = outside;
@@ -589,7 +580,6 @@ function App() {
                   run={run}
                   connect={connect}
                   preflight={preflight}
-                  verify={challenge}
                   add={() => {
                     const next = slots.length;
                     setSlots([...slots, null]);
@@ -762,7 +752,7 @@ function App() {
                                     className="link"
                                     onClick={() => change(3)}
                                   >
-                                    前往自动转发，确认账号 {letter(i)} 的{external ? "外部群" : "群"}范围
+                                    前往转发规则，确认账号 {letter(i)} 的{external ? "外部群" : "群"}范围
                                   </button>
                                 )}
                                 <div className="row">
@@ -772,12 +762,12 @@ function App() {
                                       的机器人私发给本人
                                     </h2>
                                     <p>
-                                      {to?.verified
+                                      {to?.confirmed && to.renewable
                                         ? "只发送测试条数，不发送消息原文。"
-                                        : "需要先确认目标身份并验证机器人。"}
+                                        : "请先连接并确认接收身份。"}
                                     </p>
                                   </div>
-                                  {to?.verified ? (
+                                  {to?.confirmed && to.renewable ? (
                                     <button
                                       className="primary"
                                       disabled={
@@ -798,10 +788,10 @@ function App() {
                                     <button
                                       className="outline"
                                       onClick={() =>
-                                        jumpToAccount(target, "verify")
+                                        jumpToAccount(target)
                                       }
                                     >
-                                      验证账号
+                                      连接账号
                                     </button>
                                   )}
                                 </div>
@@ -854,7 +844,7 @@ function App() {
           {ctl.panel.protected && (
             <div className="panel6">
               <h2>已隐藏本机内容</h2>
-              <p>仅影响消息桥的新提醒。已投递内容和其他应用仍可能显示。</p>
+              <p>仅影响 Larky 的新提醒。已投递内容和其他应用仍可能显示。</p>
               {ctl.panel.rules.slice(0, slots.length).map((r, k) => (
                 <p key={k}>
                   账号 {letter(k)}　已计入 {ctl.panel.stats[k].messages} 条
@@ -869,7 +859,7 @@ function App() {
           <form onSubmit={auth} autoComplete="off">
             <h2 id="dialogTitle">连接账号 {letter(connecting)}</h2>
             <p>
-              在所属企业的飞书开放平台打开自建应用，从「凭证与基础信息」复制下列两项。授权时请核对浏览器中的企业和身份。
+              在飞书开放平台的「凭证与基础信息」复制这两项。授权时请核对企业和身份。
             </p>
             <label>
               App ID
@@ -893,6 +883,9 @@ function App() {
                 maxLength={512}
               />
             </label>
+            <button type="button" className="link" onClick={() => {close();change(2);}}>
+              还没创建应用？查看配置清单 <IconArrowRight />
+            </button>
             <div className="row safety">
               <IconShieldCheck />
               仅向飞书官方授权与令牌接口提交。
@@ -944,5 +937,5 @@ function Copy({ text, copy }: { text: string; copy: (s: string) => void }) {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  native ? <App /> : <main>请打开 Lark Bridge 桌面应用。</main>,
+  native ? <App /> : <main>请打开 Larky 桌面应用。</main>,
 );

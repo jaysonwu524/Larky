@@ -127,20 +127,31 @@ nav svg,
   padding-bottom: 2px;
 }
 .accountOptions .row,
-.pinEntry .row,
 .quickStart,
 .accountLinks {
   flex-wrap: wrap;
 }
-.pinEntry {
-  padding: 15px 0 0 57px;
+.quickOptions summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--green);
+  margin-top: 8px;
 }
-.pinEntry form {
-  margin-top: 10px;
+.foot .startAll {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 6px;
 }
-.pinEntry input {
-  width: 126px;
+.rule-actions {
+  margin: 0 0 15px;
+  padding: 12px 16px;
+  background: var(--subtle);
+  border-radius: 12px;
+  box-shadow: none;
+  flex-wrap: wrap;
 }
+.rule-actions p { flex-basis: 210px; }
+.laneHead { flex-wrap: wrap; }
 .quickStart {
   margin-bottom: 18px;
   overflow-wrap: anywhere;
@@ -221,8 +232,7 @@ nav svg,
   .accountPage .onboard li:not(:last-child):after {
     width: 32px;
   }
-  .accountOptions,
-  .pinEntry {
+  .accountOptions {
     padding-left: 0;
   }
   .accountPage .account > .row {
@@ -290,4 +300,35 @@ nav svg,
 .dayLine .warn {color:#965000}
 @media(max-width:940px) {
   .dayLine {grid-template-columns:1.25fr 1fr;row-gap:6px}
+}
+
+.brand { font-size: 23px; letter-spacing: -.7px; }
+.aliasEntry { display: grid; gap: 5px; margin-top: 10px; }
+.aliasEntry input { width: min(100%, 290px); min-width: 0; }
+.desk .lane { padding: 18px 22px 14px; margin: 0 0 14px; }
+.desk .liveLane { border-color: #9aced0; }
+.desk .laneHead { gap: 10px; }
+.desk .laneHead h2 { gap: 12px; font-size: 17px; }
+.desk .laneHead .endpoint {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 200px;
+}
+.endpoint .badge { height: 32px; width: 32px; border-radius: 10px; font-size: 15px; }
+.endpoint .badge.a { background: #e5eeff; color: #155dc4; }
+.laneScope { margin-top: 7px; }
+.laneScope p { margin: 0; font-size: 13px; }
+.laneScope .link { font-size: 13px; padding: 4px 0; min-height: 28px; gap: 3px; }
+.laneScope svg { width: 14px; height: 14px; }
+.desk .numbers { grid-template-columns: repeat(3, 1fr); margin-top: 10px; padding: 13px 0; border-top: 1px solid var(--line); }
+.desk .numbers b { margin-top: 3px; }
+.desk .homeEnd { margin-top: 10px; }
+.desk summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.desk summary:hover { color: var(--green); }
+.moreControls { padding: 12px 16px; background: var(--subtle); border-radius: 10px; }
+.moreControls .tools6 { margin: 10px 0 0; }
+.desk .overviewHead { margin: 0 0 12px; flex-wrap: wrap; }
+@media (max-width: 965px) {
+  .desk .lane { padding: 14px 16px 10px; }
+  .desk .laneHead h2 { gap: 7px; font-size: 15px; }
+  .desk .laneHead .endpoint { max-width: 136px; gap: 5px; }
+  .desk .laneHead { gap: 7px; }
 }

@@ -1,12 +1,12 @@
 """Run from project root after npm run build, on macOS only. Builds an isolated tray fixture with no account loading or polling."""
 from pathlib import Path
 import shutil
-p=Path('.build/native096')
+p=Path('.build/native098')
 p.mkdir(exist_ok=True)
 for folder in ['src','icons']:
  shutil.copytree('src-tauri/'+folder,p/folder,dirs_exist_ok=True)
 for file in ['Cargo.toml','Cargo.lock','build.rs','tauri.conf.json']:
- text=Path("src-tauri/"+file).read_text().replace('local.larkbridge.desktop','local.larkbridge.traycheck').replace('lark-bridge','traycheck096').replace('Lark Bridge','traycheck096').replace('../dist','../../dist')
+ text=Path("src-tauri/"+file).read_text().replace('local.larkbridge.desktop','local.larkbridge.traycheck').replace('larky','traycheck098').replace('Larky','traycheck098').replace('../dist','../../dist')
  if file=='Cargo.toml':
   text=text.replace('[dependencies]','[dependencies]\nobjc2="0.6"')
  (p/file).write_text(text)
@@ -99,7 +99,7 @@ root=Path.cwd()
 env={**os.environ,"CARGO_TARGET_DIR":str(root/"src-tauri/target"),"CARGO_NET_OFFLINE":"true"}
 subprocess.run(["cargo","build","--offline","--release","--features","custom-protocol","--manifest-path",str(root/p/"Cargo.toml")],env=env,check=True)
 with tempfile.TemporaryDirectory() as out:
- subprocess.run([str(root/"src-tauri/target/release/traycheck096")],env={**os.environ,"LB_TEST_DOWNLOAD":out},timeout=35,check=True)
+ subprocess.run([str(root/"src-tauri/target/release/traycheck098")],env={**os.environ,"LB_TEST_DOWNLOAD":out},timeout=35,check=True)
  files=list(Path(out).glob("*.txt"))
  assert len(files)==1, "Expected one native diagnostic export"
  report=files[0].read_text(encoding="utf-8-sig")

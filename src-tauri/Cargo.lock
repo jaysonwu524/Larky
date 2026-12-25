@@ -2055,8 +2055,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "lark-bridge"
-version = "0.9.6"
+name = "larky"
+version = "0.9.8"
 dependencies = [
  "base64 0.22.1",
  "chrono",

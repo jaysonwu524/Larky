@@ -225,7 +225,15 @@ impl Bridge {
                 }
             }
         }
-        rows.push(Item("配置此方向…".into(), Open(3, i)));
+        rows.push(Item(
+            if r.enabled || route.paused {
+                "配置此方向…"
+            } else {
+                "开启转发…"
+            }
+            .into(),
+            Open(3, i),
+        ));
         Group(title, rows)
     }
     fn menu_rows(&self, startup: bool, err: bool) -> Vec<Row> {
@@ -265,20 +273,20 @@ impl Bridge {
             && self.slots.iter().flatten().filter(|s| s.confirmed).count() < 2
         {
             return vec![
-                Label(format!("Lark Bridge　·　{status}")),
+                Label(format!("Larky　·　{status}")),
                 Item("账号连接…".into(), Open(0, 0)),
                 Item("本机设置…".into(), Open(4, 0)),
                 Item("使用说明…".into(), Open(10, 0)),
                 Line,
                 Item("显示或隐藏主窗口".into(), ToggleWindow),
-                Item("退出 Lark Bridge".into(), Quit),
+                Item("退出 Larky".into(), Quit),
             ];
         }
         let mut rows = vec![
             Label(if let Some(i) = self.work {
                 format!("我在用 {}　·　{status}", letter(i))
             } else {
-                format!("Lark Bridge　·　{status}")
+                format!("Larky　·　{status}")
             }),
             Item("运行概览".into(), Open(5, 0)),
             Line,
@@ -377,7 +385,7 @@ impl Bridge {
             ),
             Line,
             Item("显示或隐藏主窗口".into(), ToggleWindow),
-            Item("退出 Lark Bridge".into(), Quit),
+            Item("退出 Larky".into(), Quit),
         ]);
         rows
     }
@@ -476,7 +484,7 @@ pub(crate) fn install(app: &AppHandle, rt: &Runtime) -> tauri::Result<()> {
     let tray = TrayIconBuilder::with_id("bridge")
         .icon(icon)
         .icon_as_template(cfg!(target_os = "macos"))
-        .tooltip("Lark Bridge")
+        .tooltip("Larky")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| {

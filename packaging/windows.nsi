@@ -6,14 +6,14 @@ Unicode true
 !define WVKEY "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define BUILD "../src-tauri/target/x86_64-pc-windows-gnu/release"
 !define MUI_ICON "../src-tauri/icons/icon.ico"
-Name "Lark Bridge 0.9.6"
-OutFile "../artifacts/Lark Bridge 0.9.6 Windows x64 Setup.exe"
+Name "Larky 0.9.8"
+OutFile "../artifacts/Larky 0.9.8 Windows x64 Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\lark-bridge"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Lark Bridge.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Larky.exe"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -34,11 +34,12 @@ SetCompressor /SOLID lzma
  Goto busy
  !insertmacro CheckIdleFile "lark-bridge.exe"
  !insertmacro CheckIdleFile "Lark Bridge.exe"
+ !insertmacro CheckIdleFile "Larky.exe"
  !insertmacro CheckIdleFile "WebView2Loader.dll"
  Goto idle
  busy:
  IfSilent cancel
- MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "请在系统托盘中选择「退出 Lark Bridge」，再点「重试」。关闭窗口后程序仍会在后台运行。若已退出，请检查安装目录是否可写。" IDRETRY check_running
+ MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "请在系统托盘中选择「退出 Larky」（旧版为 Lark Bridge），再点「重试」。关闭窗口后程序仍会在后台运行。若已退出，请检查安装目录是否可写。" IDRETRY check_running
  cancel:
  SetErrorLevel 32
  Abort
@@ -67,35 +68,42 @@ Section
  !insertmacro RequireStopped
  SetShellVarContext current
  SetOutPath "$INSTDIR"
- File "/oname=Lark Bridge.exe" "${BUILD}/lark-bridge.exe"
+ File "/oname=Larky.exe" "${BUILD}/larky.exe"
  File "${BUILD}/WebView2Loader.dll"
  File "../THIRD_PARTY.md"
  File "../docs/04-pilot.md"
  File "../docs/guide.pdf"
  Delete "$SMPROGRAMS\lark-bridge.lnk"
  Delete "$SMPROGRAMS\lark-bridge 使用说明.lnk"
+ ; Keep the existing installation folder and migrate only enabled login items.
+ Delete "$SMPROGRAMS\Lark Bridge.lnk"
+ Delete "$SMPROGRAMS\Lark Bridge 使用说明.lnk"
  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "lark-bridge"
+ ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Lark Bridge"
  ${If} $1 != ""
-   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Lark Bridge" '"$INSTDIR\Lark Bridge.exe" --background'
+ ${OrIf} $2 != ""
+   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Larky" '"$INSTDIR\Larky.exe" --background'
    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "lark-bridge"
+   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Lark Bridge"
  ${EndIf}
+ Delete "$INSTDIR\Lark Bridge.exe"
  Delete "$INSTDIR\lark-bridge.exe"
- CreateShortcut "$SMPROGRAMS\Lark Bridge 使用说明.lnk" "$INSTDIR\guide.pdf"
+ CreateShortcut "$SMPROGRAMS\Larky 使用说明.lnk" "$INSTDIR\guide.pdf"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
- CreateShortcut "$SMPROGRAMS\Lark Bridge.lnk" "$INSTDIR\Lark Bridge.exe"
- WriteRegStr HKCU "${UNKEY}" "DisplayName" "Lark Bridge"
- WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.6"
+ CreateShortcut "$SMPROGRAMS\Larky.lnk" "$INSTDIR\Larky.exe"
+ WriteRegStr HKCU "${UNKEY}" "DisplayName" "Larky"
+ WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.8"
  WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
- WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Lark Bridge.exe"
+ WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Larky.exe"
 SectionEnd
 Section "Uninstall"
  !insertmacro RequireStopped
  SetShellVarContext current
- Delete "$SMPROGRAMS\Lark Bridge.lnk"
- Delete "$SMPROGRAMS\Lark Bridge 使用说明.lnk"
- DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Lark Bridge"
+ Delete "$SMPROGRAMS\Larky.lnk"
+ Delete "$SMPROGRAMS\Larky 使用说明.lnk"
+ DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Larky"
  Delete "$SMPROGRAMS\lark-bridge.lnk"
- Delete "$INSTDIR\Lark Bridge.exe"
+ Delete "$INSTDIR\Larky.exe"
  Delete "$INSTDIR\WebView2Loader.dll"
  Delete "$INSTDIR\THIRD_PARTY.md"
  Delete "$INSTDIR\04-pilot.md"

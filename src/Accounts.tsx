@@ -9,8 +9,8 @@ import {
 import { useState } from "react";
 import { letter, type Action } from "./model";
 import { Alias } from "./Home";
-import { Trust } from "./Workspace";
-import { BotStatus, type Props, type Rule } from "./Automation";
+import { AccountPermissions } from "./Workspace";
+import { BotStatus, confirmForwarding, type Props, type Rule } from "./Automation";
 
 type AccountProps = Props & {
   chosen: number | null;
@@ -19,7 +19,6 @@ type AccountProps = Props & {
   scopes: string[];
   run: (action: Action, note: string) => Promise<void>;
   connect: (index: number) => void;
-  verify: (index: number) => void;
   preflight: (index: number) => void;
   add: () => void;
   customize: (from: number, to: number) => void;
@@ -36,7 +35,6 @@ export function Accounts({
   scopes,
   run,
   connect,
-  verify,
   preflight,
   add,
   customize,
@@ -48,13 +46,15 @@ export function Accounts({
     !p.rules.some((r) => r.enabled) &&
     !p.paused.some(Boolean) &&
     p.work == null;
-  const target = chosen ?? (slots[0]?.verified && !slots[1]?.verified ? 0 : 1);
+  const configured = p.rules.map(r => !!(r.dm || r.group || r.calendar));
+  const target = chosen ?? (configured[1] && !configured[0] ? 0 : 1);
   const source = 1 - target;
   const order = simple ? [source, target] : slots.map((_, k) => k);
   const ready = slots.every((s) => s?.confirmed && s.renewable);
-  const step = !ready ? 0 : !slots[target]?.verified ? 1 : 2;
+  const step = ready ? 1 : 0;
   const id = (k: number) => "账号 " + letter(k);
   const name = (k: number) => p.aliases[k] || slots[k]?.name || id(k);
+  const display = (k: number) => name(0) === name(1) ? name(k) + " · " + slots[k]?.suffix : name(k);
   const info = (k: number) =>
     id(k) + " · " + (p.aliases[k] || slots[k]?.name) + "（尾号 " + slots[k]?.suffix + "）";
   const [reviewSource, setReviewSource] = useState<number | null>(null);
@@ -74,7 +74,11 @@ export function Accounts({
     previous.also;
   const canAdd = slots.length < 10 && slots.every((x) => x?.confirmed);
   function start() {
-    if (!simple || step !== 2 || working || custom || !p.preflight[target]) return;
+    if (!simple || !ready || working || p.error) return;
+    if (custom) {
+      confirmForwarding({control, slots, ask}, source, previous, () => go(5));
+      return;
+    }
     const rule: Rule = {
       target,
       also: 0,
@@ -94,10 +98,10 @@ export function Accounts({
       [
         "来源　" + info(source),
         "接收　" + info(target),
-        "每 30 秒检查来源和接收企业的真人私聊，按会话合并。接收方的机器人只向本人发送来源、类型和条数，不发姓名或正文。",
+        "每 30 秒检查真人私聊（含跨企业），按会话合并。仅向本人发送来源、类型和条数。",
         ...(review ? ["已选近期私聊复核。额外读取最近 5 分钟最多 3 个已识别私聊的历史，每个最多 50 条。"] : []),
-        "仅检查开启后的新消息，已读或静音消息也可能提醒。关闭窗口后仍在后台运行，可从菜单栏或托盘退出。",
-        ...(oneDay ? ["仅运行 24 小时，到期自动关闭。暂停、休眠和重启都不会延长时限。"] : []),
+        "仅提醒开启后的新消息，含已读或静音会话。关窗后继续运行。",
+        oneDay ? "仅运行 24 小时，到期自动关闭。暂停、休眠和重启都不会延长时限。" : "持续运行，随时可暂停或关闭。",
         p.saved
           ? "本机已保存连接，重启后会自动恢复。"
           : "仅本次运行有效。",
@@ -121,7 +125,7 @@ export function Accounts({
       {simple && (
         <section className="onboard" aria-label="首次设置">
           <ol>
-            {["连接账号", "验证接收方", "开启提醒"].map((name, k) => (
+            {["连接账号", "开启转发"].map((name, k) => (
               <li
                 key={name}
                 aria-current={step === k ? "step" : undefined}
@@ -138,10 +142,8 @@ export function Accounts({
         <h2 className="grow">
           {simple
             ? step === 0
-              ? "选择两个飞书账号"
-              : step === 1
-                ? "验证接收提醒的账号"
-                : "确认提醒方向"
+              ? slots.every(x => !x) ? "先连接消息来源" : "连接两个账号"
+              : "确认转发方向"
             : "我的飞书账号"}
         </h2>
         {simple && slots.some((s) => s?.confirmed) && (
@@ -155,17 +157,17 @@ export function Accounts({
           </button>
         )}
       </div>
-      {simple && step === 2 && (
+      {simple && ready && (
         <div className="row quickStart">
           <div className="grow">
-            <h2>{name(source)} → {name(target)}</h2>
+            <h2>{display(source)} → {display(target)}</h2>
             <p>
               {custom
-                ? "开启前请核对原来的提醒内容。"
+                ? "沿用已保存的规则，开启前可核对范围和接收人。"
                 : "每 30 秒只提醒新私聊条数，不发送姓名和正文。"}
             </p>
-            {!custom && !p.preflight[target] && <p className="warn">请先在接收账号下预检机器人。</p>}
-            {!custom && <>
+            {!custom && <details className="quickOptions">
+              <summary>更多选项</summary>
               <label className="source">
                 <input type="checkbox" checked={review} disabled={working}
                   onChange={e => setReviewSource(e.target.checked ? source : null)} />
@@ -177,20 +179,11 @@ export function Accounts({
                 仅运行 24 小时，到期自动关闭
               </label>
               {review && <p>额外读取近 5 分钟最多 3 个已识别私聊的历史，帮助发现漏报。</p>}
-            </>}
+            </details>}
           </div>
-          <button
-            className={custom ? "primary" : "link"}
-            onClick={() => customize(source, target)}
-          >
-            {custom ? "查看 " + route + " 规则" : "自定义提醒"}
-          </button>
-          {!custom && (
-            <button
-              className="primary"
-              disabled={working || !!p.error || !p.preflight[target]}
-              onClick={start}
-            >
+          <button className="link" onClick={() => customize(source, target)}>自定义提醒</button>
+          {p.error ? <button className="outline" onClick={() => go(4)}>处理保存错误</button> : (
+            <button className="primary" disabled={working} onClick={start}>
               开启 {route} 提醒
               <IconArrowRight />
             </button>
@@ -210,7 +203,13 @@ export function Accounts({
               tabIndex={-1}
               aria-label={id(k)}
             >
-              <div className="row">
+              <form className="row" onSubmit={e => {
+                e.preventDefault();
+                if (x && !x.confirmed) {
+                  const alias = String(new FormData(e.currentTarget).get("alias") || "").trim();
+                  void run({op:"confirm",index:k,alias}, "");
+                }
+              }}>
                 <span className={"badge " + (k ? "b" : "a")}>{letter(k)}</span>
                 <div className="grow">
                   <h2>
@@ -232,9 +231,13 @@ export function Accounts({
                             : "你想查看新消息的账号"
                           : "连接另一个飞书账号"}
                   </p>
+                  {x && !x.confirmed && <label className="aliasEntry">
+                    <input name="alias" aria-label={id(k)+" 的名称"} maxLength={16} placeholder="取个名字（可选），如研发部" />
+                    <small>名称会显示在提醒卡片上</small>
+                  </label>}
                 </div>
                 {!x ? (
-                  <button
+                  <button type="button"
                     className={
                       order.find((n) => !slots[n]?.confirmed) === k
                         ? "primary"
@@ -254,19 +257,19 @@ export function Accounts({
                   </button>
                 ) : !x.confirmed ? (
                   <>
-                    <button className="link gray" onClick={() => disconnect(k)}>
+                    <button type="button" className="link gray" onClick={() => disconnect(k)}>
                       换账号
                     </button>
                     <button
                       className="primary"
-                      onClick={() => run({ op: "confirm", index: k }, "")}
+                      type="submit"
                     >
                       <IconCheck />
                       确认本人
                     </button>
                   </>
                 ) : !x.renewable ? (
-                  <button
+                  <button type="button"
                     className="outline"
                     onClick={() =>
                       run({ op: "reauth", index: k }, "已更新授权。")
@@ -274,79 +277,14 @@ export function Accounts({
                   >
                     重新授权此身份
                   </button>
-                ) : receiver &&
-                  !x.verified &&
-                  (!simple || ready) &&
-                  !x.pending ? (
-                  <button
-                    className={simple ? "primary" : "outline"}
-                    onClick={() => verify(k)}
-                  >
-                    发送验证消息
-                  </button>
                 ) : (
-                  <span className="state good">
-                    {receiver && x.pending
-                      ? "等待验证码"
-                      : x.verified
-                        ? "接收已验证"
-                        : "已连接"}
-                  </span>
+                  <span className="state good">已连接</span>
                 )}
-              </div>
-              {receiver && x?.confirmed && x.renewable && (simple || !x.verified || !p.rules.some(r=>r.enabled)) && (
-                <BotStatus x={x} k={k} passed={p.preflight[k]} check={preflight} />
-              )}
-              {x?.confirmed && !p.aliases[k] && (
-                <div className="aliasPrompt">
-                  <strong>设置账号名称（可选）</strong>
-                  <small>例如“研发部”或“销售部”。</small>
-                  <Alias key={k + p.aliases[k] + "-prompt"} i={k} control={control} />
-                </div>
-              )}
+              </form>
               {x?.confirmed && !x.renewable && (
                 <p className="warn">
                   请先在飞书应用中开通离线续期权限，再用原账号授权。
                 </p>
-              )}
-              {receiver && x?.pending && (
-                <div className="pinEntry">
-                  <p>
-                    查看{id(k)} 的机器人私聊，输入最新的 6 位码。5
-                    分钟内有效，最多尝试 5 次。
-                  </p>
-                  <form
-                    className="row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const pin = String(
-                        new FormData(e.currentTarget).get("pin"),
-                      );
-                      e.currentTarget.reset();
-                      void run({ op: "verify", index: k, pin }, "");
-                    }}
-                  >
-                    <input
-                      name="pin"
-                      aria-label="测试码"
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      required
-                      placeholder="6 位测试码"
-                      autoComplete="off"
-                    />
-                    <button className="primary">验证</button>
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => verify(k)}
-                    >
-                      重新发送
-                    </button>
-                    <small>间隔 60 秒</small>
-                  </form>
-                </div>
               )}
               {x?.confirmed && (
                 <details className="accountOptions">
@@ -354,7 +292,8 @@ export function Accounts({
                     账号设置
                     <IconChevronDown />
                   </summary>
-                  {p.aliases[k] && <Alias key={k + p.aliases[k]} i={k} control={control} />}
+                  <Alias key={k + p.aliases[k]} i={k} control={control} />
+                  {x.renewable && <BotStatus x={x} k={k} passed={p.preflight[k]} check={preflight} />}
                   <div className="row calAuth">
                     <small className="grow">
                       {x.calendar ? "日历已授权" : "需要日程提醒时再授权日历"}
@@ -366,12 +305,12 @@ export function Accounts({
                           "为" + id(k) + " 授权日历？",
                           "将在飞书重新确认消息权限，并增加读取日历和日程两项只读权限。请在自建应用发布权限后，以 " +
                             info(k) +
-                            " 授权。之后可在自动转发中开启日历提醒。",
+                            " 授权。之后可在转发规则中开启日历提醒。",
                           "继续授权",
                           () =>
                             run(
                               { op: "calendar", index: k },
-                              "日历已授权，可在自动转发中设置提醒。",
+                              "日历已授权，可在转发规则中设置提醒。",
                             ),
                         )
                       }
@@ -379,8 +318,7 @@ export function Accounts({
                       {x.calendar ? "重新授权日历" : "授权只读日历"}
                     </button>
                   </div>
-                  <Trust
-                    key={String(x.trust?.days)}
+                  <AccountPermissions
                     k={k}
                     x={x}
                     run={run}
@@ -399,7 +337,7 @@ export function Accounts({
                       </button>
                     )}
                     <div className="grow" />
-                    <button className="link gray" onClick={() => disconnect(k)}>
+                    <button type="button" className="link gray" onClick={() => disconnect(k)}>
                       断开
                     </button>
                   </div>
@@ -424,7 +362,7 @@ export function Accounts({
         {slots.length >= 10 && <small>最多连接 10 个账号。</small>}
         {!simple && (
           <button className="link" onClick={() => go(3)}>
-            设置自动转发 <IconArrowRight />
+            自定义转发规则 <IconArrowRight />
           </button>
         )}
       </div>

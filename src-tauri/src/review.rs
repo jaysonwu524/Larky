@@ -64,7 +64,7 @@ impl Bridge {
                 } else {
                     r.alias.trim().to_owned()
                 };
-                let text = format!("Lark Bridge · {source}\n复核补入 · {n} 条私聊");
+                let text = format!("Larky · {source}\n复核补入 · {n} 条私聊");
                 let allowed = || {
                     let time = Utc::now().timestamp_millis();
                     !stop.load(Ordering::Acquire)

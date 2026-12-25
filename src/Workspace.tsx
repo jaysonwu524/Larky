@@ -131,7 +131,7 @@ export function Setup({ scopes, copy }: { scopes: string[]; copy: Copy }) {
     </div>
   );
 }
-export function Trust({
+export function AccountPermissions({
   x,
   k,
   run,
@@ -144,83 +144,12 @@ export function Trust({
   ask: Props["ask"];
   scopes: string[];
 }) {
-  const days = x.trust?.days ?? 0;
-  const [n, set] = useState([0, -1, 7, 30, 90].includes(days) ? days : -2),
-    [custom, v] = useState(days > 0 ? days : 180);
-  const val = n === -2 ? custom : n;
   const missing = [...scopes, bot, ...(x.calendar ? calendar : [])].filter(
     (t) => !x.scopes?.includes(t),
   );
-  const policy = (d: number) =>
-    d === -1 ? "每次启动" : d === 0 ? "仅首次验证" : "每 " + d + " 天";
   return (
     <details className="trust">
-      <summary>接收验证 · {policy(days)}　与权限检查</summary>
-      <div className="chooser">
-        <select
-          value={n}
-          aria-label={"验证频率 " + letter(k)}
-          onChange={(e) => set(+e.target.value)}
-        >
-          {[0, -1, 7, 30, 90].map((d) => (
-            <option value={d} key={d}>
-              {policy(d)}
-            </option>
-          ))}
-          <option value={-2}>自定义天数</option>
-        </select>
-        {n === -2 && (
-          <input
-            aria-label="自定义天数"
-            type="number"
-            min={1}
-            max={3650}
-            value={custom}
-            onChange={(e) => v(+e.target.value)}
-          />
-        )}
-        <button
-          className="outline"
-          disabled={
-            val === days ||
-            !Number.isInteger(val) ||
-            val > 3650 ||
-            (n === -2 && val < 1)
-          }
-          onClick={() =>
-            ask(
-              "修改账号 " + letter(k) + " 的接收验证？",
-              policy(val) +
-                "。仅影响机器人的 6 位码。已过期或被撤销的信任不会恢复。",
-              "应用周期",
-              () =>
-                run({ op: "trust", index: k, days: val }, "已更新验证周期。"),
-            )
-          }
-        >
-          应用周期
-        </button>
-        {x.verified && (
-          <button
-            className="link"
-            onClick={() =>
-              ask(
-                "撤销本机接收信任？",
-                "仅暂停当前发往该账号的方向。重新验证后手动恢复。",
-                "撤销信任",
-                () => run({ op: "revoke", index: k }, "已撤销本机接收信任。"),
-              )
-            }
-          >
-            撤销信任
-          </button>
-        )}
-      </div>
-      <p>
-        此周期只管机器人 6 位码。按天时从上次验证开始计算。
-        {n === -2 && "请输入 1–3650 的整数天数。"}
-        账号确认后自动记住，飞书仍可能要求重新授权。
-      </p>
+      <summary>权限与授权</summary>
       {x.refresh_until && (
         <p
           className={
@@ -383,7 +312,7 @@ function Review({ control, i, ask, choose, go }: Area & { i: number }) {
       ? "此方向已暂停。请到运行概览恢复转发。"
       : !r.enabled || !r.verify
         ? (r.enabled || p.paused[i] ? "请先关闭此方向以修改规则。" : "") +
-          "在「自动转发」选择账号 " +
+          "在「转发规则」选择账号 " +
           letter(i) +
           "，展开「检查与提醒偏好」，勾选「复核近期私聊」并开启。"
         : p.work != null && !can(i, r, p.work)

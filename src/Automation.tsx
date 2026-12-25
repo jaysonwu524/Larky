@@ -132,7 +132,6 @@ type Panel = {
   extras: Prefs[];
   contacts: string[][];
   trusted?: boolean[];
-  awaiting_pin?: boolean[];
   preflight: boolean[];
   groups: [string,boolean][][];
   filters:GroupFilter[][];
@@ -239,6 +238,7 @@ export function usePanel(slots: Slots) {
   const [live, setLive] = useState(initial);
   const [working, setWorking] = useState(false),
     [problem, setProblem] = useState("");
+  const [activating, setActivating] = useState(false);
   const seq = useRef(0);
   const refresh = useCallback(async () => {
     const tick = ++seq.current;
@@ -270,6 +270,7 @@ export function usePanel(slots: Slots) {
     if (working) return false;
     setProblem("");
     setWorking(true);
+    setActivating(op === "enable" || op === "enable_day");
     ++seq.current;
     try {
       const updated = await invoke<Panel>("controls", {
@@ -290,12 +291,14 @@ export function usePanel(slots: Slots) {
       return false;
     } finally {
       setWorking(false);
+      setActivating(false);
     }
   }
   return {
     refresh,
     panel: live,
     working,
+    activating,
     problem,
     edit,
   };
@@ -312,13 +315,10 @@ export function BotStatus({ x, k, passed, check }: {
 }) {
   const missing = x.scopes && !x.scopes.includes("im:message:send_as_bot");
   return <div className="botChecklist">
-    <b>接收账号 {id(k)} · {passed ? "机器人预检通过" : missing ? "缺少发送权限" : x.pending ? "验证卡已受理" : x.verified ? "待检查机器人" : "验证时一并检查机器人"}</b>
-    {passed ? <span>飞书已受理卡片。15 分钟内可开启新规则，运行中的规则不受此时限影响。</span> :
-      <>
-        <span className={missing ? "warn" : ""}>{missing ? "开通 im:message:send_as_bot 并发布新版本后再试。" :
-          x.pending ? "输入验证码即可完成预检。" : "请启用机器人、发布应用，并将本人加入可用范围。"}</span>
-        {x.verified && <button className="link" onClick={()=>check(k)}>预检机器人 {id(k)} · 无需验证码</button>}
-      </>}
+    <b>机器人 · {passed ? "最近的测试卡已受理" : missing ? "缺少发送权限" : "可选测试"}</b>
+    <span className={missing ? "warn" : ""}>{missing ? "开通 im:message:send_as_bot 并发布新版本后再试。" :
+      "开启转发时自动检查权限。想确认能收到卡片，可单独发送一张给本人。"}</span>
+    <button className="link" onClick={()=>check(k)}>测试机器人 {id(k)}</button>
   </div>;
 }
 export function Health({ stat:s, enabled, go }: {stat: Stats; enabled: boolean; go: Props["go"]}) {
@@ -409,7 +409,7 @@ export function Settings({ control, ask, slots, go, restored }: Props & { restor
           <p>
             点击 Mac 菜单栏或 Windows
             托盘的双鸽图标，按方向暂停、恢复，调整检查间隔、消息合并和日历提前时间。选择「退出
-            Lark Bridge」才会停止后台检查。
+            Larky」才会停止后台检查。
           </p>
           <p>
             按新消息时间检查，不同步已读或免打扰状态。每次唤醒最多回看 15
@@ -441,6 +441,104 @@ function RoomFilter({saved, suffix, disabled, save}:{
     {changed && <small>当前仍为{filterLabel(saved)}，请先保存筛选。</small>}
   </div>
 }
+function describeRule(r: Rule) {
+  const days = r.days ?? 127;
+  const mode = options[r.mode];
+  const clock = (m: number) =>
+    String(Math.floor(m / 60)).padStart(2, "0") +
+    ":" +
+    String(m % 60).padStart(2, "0");
+  const when = r.quiet ? dayName(days)+" "+clock(r.quiet[0])+" – "+(r.quiet[0]>r.quiet[1]?"次日 ":"")+clock(r.quiet[1]) : "";
+  return {mode, clock, when};
+}
+
+export function startRule(r: Rule): Rule {
+  return r.dm || r.group || r.calendar ? r : {...r, dm: true, mode: "count", interval: 30};
+}
+
+export function confirmForwarding(
+  { control, slots, ask }: Pick<Props, "control" | "slots" | "ask">,
+  i: number, r: Rule, done?: () => void,
+) {
+  const {panel:p, edit} = control;
+  const j = primary(i,r), to = slots[j], rooms = p.groups[i];
+  const filters = rooms.map((_,k)=>p.filters[i]?.[k]??"mention");
+  const broad = r.group && filters.some(f=>f==="all"||typeof f==="object");
+  const cal = r.calendar, chat = r.dm || r.group;
+  const {mode, clock, when} = describeRule(r);
+  const scope = [
+    r.dm ? "真人私聊（含跨企业）" : "",
+    cal ? "主日历" : "",
+    r.group
+      ? "群消息 · " + rooms.flatMap(([suffix,outside],k)=>filters[k]==="off"?[]:[suffix+(outside && r.external ? "（含外部成员）" : "（仅内部）")+filterLabel(filters[k])]).join("、")
+      : "",
+  ]
+    .filter(Boolean)
+    .join("、");
+  ask(
+    "开启 " + id(i) + " → " + id(j) + "？",
+    [
+      "来源　" + (p.aliases[i] || slots[i]?.name) + " · " + slots[i]?.suffix + "（账号 " + id(i) + "）",
+      "接收人　" + (p.aliases[j] || to?.name) + " · " + to?.suffix + "（账号 " + id(j) + "）",
+      ...slots.flatMap((x, k) =>
+        k !== j && can(i, r, k)
+          ? [
+              "切换时也允许发送相同范围至 " +
+                id(k) +
+                " · " +
+                x?.name +
+                " · " +
+                x?.suffix,
+            ]
+          : [],
+      ),
+      "范围　" + scope,
+      broad ? "将搜索普通群消息，仅核对已选群的详情。关键词只匹配文字，全部模式也包含未 @你的消息。" : "",
+      "每 " +
+        r.interval +
+        " 秒检查" +
+        (chat ? (r.separate ? "，逐条提醒" : "，按会话合并") : "") +
+        (when ? "，免打扰 " + when : ""),
+      cal
+        ? [
+            "日历提前 " + cal.minutes + " 分钟，发送时间与同一日历冲突提示",
+            cal.titles ? "包含非私密日程标题摘录" : "不发送标题",
+            "可在共同空档页本机比对忙碌时间",
+            cal.changes ? "已提醒日程变更时发送时间更正" : "不发送更正",
+            cal.tentative ? "含待确认日程" : "仅已确认日程",
+            cal.morning !== null
+              ? "每日 " + clock(cal.morning) + " 发送日程简报"
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+      !chat
+        ? ""
+        : r.verify
+          ? "额外读取最近 5 分钟内最多 3 个已识别的私聊，复核遗漏。"
+          : "",
+      chat ? mode[0] + "　" + mode[1] : "",
+      r.external
+        ? "只有上方标明含外部成员的群会处理外部消息。请自行确认双方企业允许跨企业提醒。"
+        : "",
+      !chat
+        ? "只发送日历卡片。"
+        : r.mode === "count"
+          ? ""
+          : "将持续跨账号发送原文摘录。自动遮盖可能遗漏敏感信息，请确认两边均允许传递这些内容。",
+      "持续运行，关闭窗口后仍在后台检查。只处理开启后的新消息。",
+      p.saved
+        ? "已保存连接，重启后自动恢复此方向。"
+        : "只在本次运行期间生效。",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    "确认开启",
+    async () => { if (await edit("enable", i, { ...r, enabled: true })) { done?.(); } },
+  );
+}
+
 export function Automation({
   control,
   ask,
@@ -450,17 +548,15 @@ export function Automation({
   select,
   account,
   suggestion,
-  preflight,
   testGroup,
   drafts,
 }: Props & {
-  preflight: (index: number) => void;
   drafts: Record<number, Rule>;
   testGroup: (external: boolean) => void;
   suggestion: number | null;
   i: number;
   select: (index: number) => void;
-  account: (index: number, purpose?: "calendar" | "verify") => void;
+  account: (index: number, purpose?: "calendar") => void;
 }) {
   const { panel: p, working, edit } = control;
   const current = p.rules[i],
@@ -474,16 +570,16 @@ export function Automation({
       suggestion != null &&
       !current.enabled &&
       !p.paused[i] &&
-      slots[suggestion]?.verified &&
+      slots[suggestion]?.confirmed &&
       suggestion !== i
     )
       return {
         ...current,
         dm: existing ? current.dm : true,
         target: suggestion,
-        also: 0,
+        also: primary(i,current) === suggestion ? current.also : 0,
       };
-    return existing ? current : { ...current, dm: true };
+    return startRule(current);
   };
   const [draft, updateDraft] = useState<Rule>(seed);
   function setDraft(next: Rule) {
@@ -523,21 +619,16 @@ export function Automation({
     if (cal) setDraft({ ...r, calendar: { ...cal, ...fields } });
   };
   const connected = [slots[i], to].every((s) => s?.confirmed && s.renewable);
-  const missingCheck = slots.findIndex((x,k) => can(i,r,k) && x?.verified && x.renewable && !p.preflight[k]);
   const reason =
     p.work != null && !active
       ? "请在运行概览切回按各方向设置，再启用新规则"
       : !connected
         ? "请先连接并确认两个可续期的账号"
-        : !to?.verified
-          ? "请先验证接收账号 " + id(j)
-          : !active && missingCheck >= 0
-            ? "启用新规则前，请检查接收账号 " + id(missingCheck) + " 的机器人。"
           : cal && !slots[i]?.calendar
             ? "请先为来源账号 " + id(i) + " 授权只读日历"
             : "";
   const invalidExtra = slots.findIndex(
-    (x, k) => k !== j && can(i, r, k) && (!x?.verified || !x?.renewable),
+    (x, k) => k !== j && can(i, r, k) && (!x?.confirmed || !x?.renewable),
   );
   const filters=rooms.map((_,k)=>p.filters[i]?.[k]??"mention");
   const broad=r.group && filters.some(f=>f==="all"||typeof f==="object");
@@ -551,25 +642,11 @@ export function Automation({
         : r.quiet && r.quiet[0] === r.quiet[1]
           ? "请在检查与提醒偏好中设置不同的开始和结束时间。"
           : invalidExtra >= 0
-            ? "请验证额外接收账号 " + id(invalidExtra) + "，或取消勾选。"
+            ? "请确认额外接收账号 " + id(invalidExtra) + "，或取消勾选。"
             : "";
-  const scope = [
-    r.dm ? "真人私聊" : "",
-    cal ? "主日历" : "",
-    r.group
-      ? "群消息 · " + rooms.flatMap(([suffix,outside],k)=>filters[k]==="off"?[]:[suffix+(outside && r.external ? "（含外部成员）" : "（仅内部）")+filterLabel(filters[k])]).join("、")
-      : "",
-  ]
-    .filter(Boolean)
-    .join("、");
-  const mode = options[r.mode];
-  const clock = (m: number) =>
-    String(Math.floor(m / 60)).padStart(2, "0") +
-    ":" +
-    String(m % 60).padStart(2, "0");
-  const when = r.quiet ? dayName(days)+" "+clock(r.quiet[0])+" – "+(r.quiet[0]>r.quiet[1]?"次日 ":"")+clock(r.quiet[1]) : "";
+  const {mode, clock, when} = describeRule(r);
   const example =
-    "Lark Bridge · 账号 " +
+    "Larky · 账号 " +
     id(i) +
     (r.separate ? "\n1 条新" : "\n2 条新") +
     (r.dm ? "私聊" : broad ? "群消息" : "群内 @我") +
@@ -582,79 +659,11 @@ export function Automation({
           : r.separate
             ? "\n1 · 请在午前确认。"
             : "\n1 · 评审改到周五 15:00。\n2 · 请在午前确认。");
-  function enable() {
-    ask(
-      "开启 " + id(i) + " → " + id(j) + "？",
-      [
-        "来源　" + (p.aliases[i] || "账号 " + id(i)) + " · " + slots[i]?.suffix,
-        "接收人　" + (p.aliases[j] || to?.name) + " · " + to?.suffix + "（账号 " + id(j) + "）",
-        ...slots.flatMap((x, k) =>
-          k !== j && can(i, r, k)
-            ? [
-                "切换时也允许发送相同范围至 " +
-                  id(k) +
-                  " · " +
-                  x?.name +
-                  " · " +
-                  x?.suffix,
-              ]
-            : [],
-        ),
-        "范围　" + scope,
-        broad ? "将搜索普通群消息，仅核对已选群的详情。关键词只匹配文字，全部模式也包含未 @你的消息。" : "",
-        "每 " +
-          r.interval +
-          " 秒检查" +
-          (chat ? (r.separate ? "，逐条提醒" : "，按会话合并") : "") +
-          (when ? "，免打扰 " + when : ""),
-        cal
-          ? [
-              "日历提前 " + cal.minutes + " 分钟，发送时间与同一日历冲突提示",
-              cal.titles ? "包含非私密日程标题摘录" : "不发送标题",
-              "可在共同空档页本机比对忙碌时间",
-              cal.changes ? "已提醒日程变更时发送时间更正" : "不发送更正",
-              cal.tentative ? "含待确认日程" : "仅已确认日程",
-              cal.morning !== null
-                ? "每日 " + clock(cal.morning) + " 发送日程简报"
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : "",
-        !chat
-          ? ""
-          : r.verify
-            ? "额外读取最近 5 分钟内最多 3 个已识别的私聊，复核遗漏。"
-            : "仅使用常规搜索。",
-        chat ? mode[0] + "　" + mode[1] : "",
-        r.external
-          ? "只有上方标明含外部成员的群会处理外部消息。请自行确认双方企业允许跨企业提醒。"
-          : "",
-        !chat
-          ? "只发送日历卡片。"
-          : r.mode === "count"
-            ? "该账号的机器人将持续私发新消息计数，不含正文。"
-            : "将持续跨账号发送原文摘录。自动遮盖可能遗漏敏感信息，请确认两边均允许传递这些内容。",
-        "关闭窗口后仍在后台检查，可从菜单栏或托盘退出。",
-        p.saved
-          ? "已保存连接，重启后自动恢复此方向。"
-          : "只在本次运行期间生效。",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      "确认开启",
-      async () => { if (await edit("enable", i, { ...r, enabled: true })) { delete drafts[i]; } },
-    );
-  }
   return (
     <>
       <h2 className="stepLabel">
         选择转发方向 <small>箭头左侧是消息来源，右侧是接收提醒的账号</small>
       </h2>
-      <div className="reliabilityHint" role="note">
-        <strong>提醒时效说明</strong>
-        <span>每 {r.interval} 秒检查一次。飞书索引延迟、网络中断或电脑睡眠可能导致延迟或漏报，适合作为提醒，不等同于消息同步。</span>
-      </div>
       <div className="directions routes">
         {p.rules.slice(0, slots.length).map((v, k) => (
           <button key={k} aria-pressed={k === i} onClick={() => select(k)}>
@@ -682,6 +691,65 @@ export function Automation({
             </span>
           </button>
         ))}
+      </div>
+      <div className="next row rule-actions">
+        <p className="grow">
+          {active
+            ? paused
+              ? "已暂停，关闭此方向后可修改。"
+              : "关闭后可编辑。已提交给飞书的提醒无法撤回。"
+            : reason || invalidScope || "只提醒开启后的新消息。可在下方修改规则。"}
+        </p>
+        {!active && p.error ? (
+          <button className="outline" onClick={() => go(4)}>处理保存错误</button>
+        ) : active ? (
+          <button
+            className="outline"
+            disabled={working}
+            onClick={() =>
+              ask(
+                "关闭 " + id(i) + " → " + id(j) + "？",
+                "此方向将停止检查。修改规则后需要手动重新开启，关闭期间的消息不会补发。若只想暂时停止，可在运行概览暂停。",
+                "确认关闭",
+                () => edit("stop", i),
+              )
+            }
+          >
+            <IconPlayerPause />
+            关闭此方向
+          </button>
+        ) : reason ? (
+          <button
+            className="outline"
+            onClick={() =>
+              p.work != null
+                ? go(5)
+                : account(
+                    !slots[i]?.confirmed || !slots[i]?.renewable
+                      ? i
+                      : !to?.confirmed || !to.renewable
+                        ? j
+                        : i,
+                    connected ? "calendar" : undefined,
+                  )
+            }
+          >
+            {p.work != null
+              ? "切换工作账号"
+              : !connected
+                ? "管理账号"
+                  : "去授权日历"}
+          </button>
+        ) : (
+          <button
+            key="activate"
+            className="primary"
+            disabled={!!invalidScope || working}
+            onClick={() => confirmForwarding({ control, slots, ask }, i, r, () => { delete drafts[i]; })}
+          >
+            开启 {id(i)} → {id(j)}
+          </button>
+        )}
       </div>
       {slots.length > 2 && !active && (
         <div className="panel6 dest">
@@ -714,7 +782,7 @@ export function Automation({
                     <label key={k}>
                       <input
                         type="checkbox"
-                        disabled={!x?.verified && !can(i, r, k)}
+                        disabled={!x?.confirmed && !can(i, r, k)}
                         checked={can(i, r, k)}
                         onChange={() =>
                           setDraft({
@@ -724,7 +792,7 @@ export function Automation({
                         }
                       />
                       {id(k)} · {p.aliases[k] || x?.name || "未连接"}
-                      {!x?.verified && "（待验证）"}
+                      {!x?.confirmed && "（待确认）"}
                     </label>
                   ),
               )}
@@ -736,12 +804,6 @@ export function Automation({
             </small>
           )}
         </div>
-      )}
-      {active && (
-        <p className="lockedNote">
-          本方向{paused ? "已暂停" : "已开启"}
-          ，下方显示当前规则。需更改范围时，请先在底部关闭此方向。
-        </p>
       )}
       {!active && <div className="presets">
         <strong>快速设置</strong>
@@ -762,8 +824,6 @@ export function Automation({
               ? slots[i]?.name + " · " + slots[i]?.suffix
               : "尚未绑定"}
           </p>
-          {!active && slots.map((x,k) => can(i,r,k) && x?.confirmed &&
-            <BotStatus key={k} k={k} x={x} passed={p.preflight[k]} check={preflight} />)}
           <label className="source">
             <input
               type="checkbox"
@@ -969,7 +1029,7 @@ export function Automation({
           <h2>发给{p.aliases[j] && !p.protected ? p.aliases[j] : "账号 " + id(j)}</h2>
           <p>
             {to?.confirmed ? (p.protected ? "身份已连接" : to.name + " · " + to.suffix) : "尚未绑定"}　·　
-            {to?.verified ? "接收已验证" : "待验证"}
+            {to?.confirmed ? "已连接" : "待确认"}
           </p>
           <CardPreview
             broad={broad}
@@ -1134,70 +1194,6 @@ export function Automation({
           )}
         </fieldset>
       </details>
-      <div className="next row rule-actions">
-        <p className="grow">
-          {active
-            ? paused
-              ? "已暂停，关闭此方向后可修改。"
-              : "关闭后可编辑。已提交给飞书的提醒无法撤回。"
-            : reason || invalidScope || "从开启时开始检查，不补发历史消息。"}
-        </p>
-        {active ? (
-          <button
-            className="outline"
-            disabled={working}
-            onClick={() =>
-              ask(
-                "关闭 " + id(i) + " → " + id(j) + "？",
-                "此方向将停止检查。修改规则后需要手动重新开启，关闭期间的消息不会补发。若只想暂时停止，可在运行概览暂停。",
-                "确认关闭",
-                () => edit("stop", i),
-              )
-            }
-          >
-            <IconPlayerPause />
-            关闭此方向
-          </button>
-        ) : reason && missingCheck >= 0 && connected && to?.verified && p.work == null ? (
-          <button className="outline" disabled={working} onClick={()=>preflight(missingCheck)}>预检机器人 {id(missingCheck)}</button>
-        ) : reason ? (
-          <button
-            className="outline"
-            onClick={() =>
-              p.work != null
-                ? go(5)
-                : account(
-                    !slots[i]?.confirmed || !slots[i]?.renewable
-                      ? i
-                      : !to?.confirmed || !to.verified || !to.renewable
-                        ? j
-                        : i,
-                    !connected
-                      ? undefined
-                      : !to?.verified
-                        ? "verify"
-                        : "calendar",
-                  )
-            }
-          >
-            {p.work != null
-              ? "切换工作账号"
-              : !connected
-                ? "管理账号"
-                : !to?.verified
-                  ? "去验证账号 " + id(j)
-                  : "去授权日历"}
-          </button>
-        ) : (
-          <button
-            className="primary"
-            disabled={!!invalidScope || working}
-            onClick={enable}
-          >
-            开启 {id(i)} → {id(j)}
-          </button>
-        )}
-      </div>
     </>
   );
 }
@@ -1286,7 +1282,7 @@ function CardPreview({
           <p key={k}>{line}</p>
         ))}
         <small>
-          Lark Bridge　·　
+          Larky　·　
           {isChat ? (count ? "仅计数" : "本机摘录")+" · 12/24 09:41 发送" : "本机时间 UTC+08:00"}
         </small>
       </article>

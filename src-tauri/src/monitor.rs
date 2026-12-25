@@ -370,7 +370,7 @@ fn render(idx: usize, alias: &str, group: bool, mode: Mode, items: &[Item]) -> S
         alias.trim().to_owned()
     };
     let mut out = format!(
-        "Lark Bridge · {source}\n{} 条新{}",
+        "Larky · {source}\n{} 条新{}",
         n,
         if group { "群内 @我" } else { "私聊" }
     );
@@ -893,7 +893,7 @@ impl Route {
                 } else {
                     self.alias.trim().to_owned()
                 };
-                let text = format!("Lark Bridge · {source}\n会后汇总 · {dm} 条私聊，{at} 条群消息");
+                let text = format!("Larky · {source}\n会后汇总 · {dm} 条私聊，{at} 条群消息");
                 if let Err(e) = api.deliver(dst, &text, stop, self.rule, idx) {
                     if feishu::not_submitted(&e) {
                         self.focus.local += dm + at;

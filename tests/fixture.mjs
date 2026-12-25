@@ -5,8 +5,9 @@ export function desktopFixture(empty) {
   window.modelCalls = [];
   function initial() {
     return {
+      trusted: Array(10).fill(!empty),
       aliases: Array(10).fill(""),
-      preflight: Array(10).fill(!empty),
+      preflight: Array(10).fill(false),
       groups: Array.from({length:10},(_,k)=>k<2 ? [["T00"+(k+1),false]] : []),
       candidate_known: Array(10).fill(false),
       filters:Array.from({length:10},()=>[]),
@@ -30,7 +31,7 @@ export function desktopFixture(empty) {
       rules: Array.from({ length: 10 }, () => ({
         enabled: false,
         calendar: null,
-        dm: true,
+        dm: false,
         interval: 30,
         quiet: null,
         verify: false,
@@ -72,7 +73,6 @@ export function desktopFixture(empty) {
     calendar: !empty,
     verified: !empty,
     renewable: true,
-    pending: false,
     trial: null,
   });
   let slots = empty ? [null, null] : [account(0), account(1)];
@@ -82,7 +82,7 @@ export function desktopFixture(empty) {
       if (cmd === "export_diagnostics") {
         window.reportArgs=args;
         if(window.reportFailure) throw "请检查下载文件夹";
-        return "Lark Bridge-诊断-test.txt";
+        return "Larky-诊断-test.txt";
       }
       if (cmd === "prepared_apps") return [null, null];
       if (cmd === "controls") {
@@ -106,14 +106,15 @@ export function desktopFixture(empty) {
         if (op==="remove_room"){ next.groups[index].splice(value,1);next.filters[index].splice(value,1);}
         if (op === "alias") next.aliases[index] = alias?.trim() || "";
         if (op === "clear") {next.log = initial().log; next.daily = initial().daily;}
-        if (op === "suspend" || op === "resume")
+        if (["suspend", "resume", "suspend_one", "resume_one"].includes(op))
           next.rules.forEach((r, k) => {
-            if (op === "suspend" && r.enabled) {
+            if (op.endsWith("_one") && k !== index) return;
+            if (op.startsWith("suspend") && r.enabled) {
               next.paused[k] = true;
               r.enabled = false;
               next.next[k] = null;
               next.stats[k].message = "模拟已暂停";
-            } else if (op === "resume" && next.paused[k]) {
+            } else if (op.startsWith("resume") && next.paused[k]) {
               r.enabled = true;
               next.paused[k] = false;
               next.stats[k] = {
@@ -152,6 +153,7 @@ export function desktopFixture(empty) {
               r.enabled = false;
               next.paused[k] = false;
               next.next[k] = null;
+              r.until = null;
               next.stats[k].message = "已停止模拟";
             }
           });
@@ -181,6 +183,7 @@ export function desktopFixture(empty) {
           ? [t + 900, t + 2700]
           : null;
 
+        if (["stop", "pause"].includes(op) && !next.rules.some(r=>r.enabled) && !next.paused.some(Boolean)) next.work=null;
         fake = next;
         return structuredClone(next);
       }
@@ -196,19 +199,14 @@ export function desktopFixture(empty) {
             slots[k] = null;
             break;
           case "confirm":
+            fake.aliases[k] = q.alias || "";
+            fake.trusted[k] = true;
             x.confirmed = true;
+            x.verified = true;
             fake.saved = true;
-            break;
-          case "challenge":
-            x.pending = true;
             break;
           case "preflight":
             fake.preflight[k] = true;
-            break;
-          case "verify":
-            fake.preflight[k] = true;
-            x.pending = false;
-            x.verified = true;
             break;
           case "start":
             fake.candidates[k]=null;

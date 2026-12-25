@@ -16,7 +16,6 @@ export type Trial = {
 };
 export const letter = (i: number) => String.fromCharCode(65 + i);
 export type Account = {
-  trust?: { days: number; at: number };
   scopes?: string[] | null;
   refresh_until?: number | null;
   calendar: boolean;
@@ -26,18 +25,16 @@ export type Account = {
   confirmed: boolean;
   verified: boolean;
   renewable: boolean;
-  pending: boolean;
   trial: Trial | null;
 };
 export type Slots = (Account | null)[];
 export type Action = {
   op: string;
-  days?: number;
   target?: number;
   index: number;
+  alias?: string;
   app?: string;
   secret?: string;
-  pin?: string;
   keyword?: boolean;
   group?: boolean;
   external?: boolean;

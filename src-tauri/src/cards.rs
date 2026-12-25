@@ -14,11 +14,8 @@ pub fn build(title: &str, color: &str, headline: &str, lines: &[String], footer:
     "elements":parts})
 }
 pub fn message(text: &str) -> Value {
-    let (origin, body) = text.split_once('\n').unwrap_or((text, "本机验证"));
+    let (origin, body) = text.split_once('\n').unwrap_or((text, "消息提醒"));
     let (lead, extra) = body.split_once('\n').unwrap_or((body, ""));
-    if origin.starts_with("Lark Bridge 本机验证") {
-        return build("Lark Bridge · 本机验证", "blue", origin, &[], lead);
-    }
     let group = lead.contains("群内 @我");
     let kind = if lead.starts_with("会后汇总") {
         "会后汇总"
@@ -33,7 +30,7 @@ pub fn message(text: &str) -> Value {
     };
     let title = format!(
         "{}  ·  {kind}",
-        origin.strip_prefix("Lark Bridge · ").unwrap_or(origin)
+        origin.strip_prefix("Larky · ").unwrap_or(origin)
     );
     let extra = if extra.is_empty() {
         vec![]
@@ -41,9 +38,9 @@ pub fn message(text: &str) -> Value {
         vec![extra.to_owned()]
     };
     let footer = if extra.is_empty() {
-        "Lark Bridge  ·  仅计数"
+        "Larky  ·  仅计数"
     } else {
-        "Lark Bridge  ·  本机摘录"
+        "Larky  ·  本机摘录"
     };
     build(
         &title,
@@ -90,13 +87,9 @@ mod tests {
     use super::*;
     #[test]
     fn plain_text_only_and_no_echo() {
-        let card =
-            message("Lark Bridge · 账号 A\n1 条新群内 @我\n<at id=all> [x](https://example.com)");
+        let card = message("Larky · 账号 A\n1 条新群内 @我\n<at id=all> [x](https://example.com)");
         assert_eq!(card["header"]["template"], "purple");
         assert_eq!(card["elements"][1]["text"]["tag"], "plain_text");
         assert!(!card.to_string().contains("markdown"));
-        let proof = message("Lark Bridge 本机验证 · 123456\n5 分钟内有效。");
-        assert!(!proof["header"].to_string().contains("123456"));
-        assert!(proof["elements"][0].to_string().contains("123456"));
     }
 }

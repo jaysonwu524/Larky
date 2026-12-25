@@ -1,23 +1,27 @@
-# Lark Bridge
+# Larky
 
-[![Desktop builds](https://github.com/jaysonwu524/lark-bridge/actions/workflows/desktop.yml/badge.svg)](https://github.com/jaysonwu524/lark-bridge/actions/workflows/desktop.yml) · [MIT](LICENSE) · [配置飞书应用](docs/10-setup-guide.md) · [使用指南](docs/04-pilot.md)
+[![Desktop builds](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml/badge.svg)](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) · [MIT](LICENSE) · [配置飞书应用](docs/10-setup-guide.md) · [使用指南](docs/04-pilot.md)
 
-在多个中国大陆飞书身份间接收消息和日程提醒。比如你在用账号 B，账号 A 收到新私聊后，B 所在企业的机器人会给 B 本人发一张计数卡。默认隐藏姓名和正文。应用在本机运行，支持 2–10 个身份。
+**多个飞书账号，一处收提醒。** 用 B 办公时，A 收到私聊，B 的机器人会给你一张计数卡。默认只发来源、类型和条数。支持 2–10 个中国大陆飞书账号，可按需开启群消息和日程提醒。
 
-![双账号提醒设置示例](docs/tools06.png)
+![Larky 运行概览，模拟账号示例](docs/period06.png)
 
 ## 安装与使用
 
-当前为 0.9.6 内测版。在 [Actions](https://github.com/jaysonwu524/lark-bridge/actions/workflows/desktop.yml) 中选择一次成功的 main 构建，登录 GitHub 后在 Artifacts 下载 Lark-Bridge，解压得到安装包、使用说明书和 SHA256SUMS.txt。
+当前为 0.9.8 内测版。在 [Actions](https://github.com/jaysonwu524/Larky/actions/workflows/desktop.yml) 中选择最新的 main 构建，登录 GitHub 后在 Artifacts 按系统下载 macOS-arm64 或 Windows-x64。两个平台都成功时，可直接下载 Larky 合集，包含安装包、使用说明书和 SHA256SUMS.txt。
 
 | 平台 | 安装方式 |
 | --- | --- |
 | macOS 13+ · Apple Silicon | 打开 DMG，将应用拖到应用程序目录。内测包为临时签名，未经 Apple 公证。 |
 | Windows x64 | 运行 Setup.exe，需 Microsoft Edge WebView2 Runtime。内测包未签名。 |
 
+**从 Lark Bridge 升级**　请先退出旧版。Mac 上如已开登录启动，请先在旧版关闭，安装 Larky 后按需重新开启。两版沿用同一套本机连接和规则，Mac 可能要求重新允许钥匙串访问。请勿同时启动两版。
+
+## 开始使用
+
 1. 每个企业在[飞书开放平台](https://open.feishu.cn/app)创建自建应用，启用机器人。打开桌面端的「更多工具 → 配置清单」复制权限 JSON，配置回调并发布。详见[权限和回调说明](docs/10-setup-guide.md)。
-2. 在「账号连接」中分别确认身份，给接收方发送验证卡。验证码仅在本机输入。
-3. 核对方向后开启。建议先选「仅运行 24 小时」。菜单栏或系统托盘可暂停、切换接收账号和退出。
+2. 在「账号连接」中确认两个身份，可顺手给账号起名。开启时自动检查机器人发送权限，无需接收码。
+3. 核对方向后点「开启 A → B 提醒」。停止后在「运行概览」点击对应方向的「开启 A → B」即可重新开启。已连接用户重启后直接进入「运行概览」。临时离开可点「暂停转发」，回来点「恢复转发」。
 4. 需要群消息时逐群验证并选择范围。日历需要额外授权。可选的 AI 助手使用自行配置的模型，发送材料前请核对预览。
 
 ## 数据和限制

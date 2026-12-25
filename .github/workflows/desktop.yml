@@ -67,7 +67,7 @@ jobs:
         run: |
           mkdir -p artifacts
           version=$(node -p "require('./package.json').version")
-          cp docs/guide.pdf "artifacts/Lark Bridge $version 使用说明书.pdf"
+          cp docs/guide.pdf "artifacts/Larky $version 使用说明书.pdf"
           rustup toolchain install 1.89.0 --profile minimal --no-self-update
           rustup override set 1.89.0
           rustc --version
@@ -119,14 +119,14 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           cd artifacts
-          test -s "Lark Bridge $version macOS arm64.dmg"
-          test -s "Lark Bridge $version Windows x64 Setup.exe"
-          mv guide.pdf "Lark Bridge $version 使用说明书.pdf"
+          test -s "Larky $version macOS arm64.dmg"
+          test -s "Larky $version Windows x64 Setup.exe"
+          mv guide.pdf "Larky $version 使用说明书.pdf"
           sha256sum *.dmg *.exe *.pdf > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Lark-Bridge
+          name: Larky
           path: artifacts/
           if-no-files-found: error
           compression-level: 0

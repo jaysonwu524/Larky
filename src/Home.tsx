@@ -5,7 +5,6 @@ import {
   IconChevronRight,
   IconPlayerPause,
   IconPlayerPlay,
-  IconShieldCheck,
   IconCheck,
   IconAlertTriangle,
   IconCopy,
@@ -14,7 +13,7 @@ import {
 } from "@tabler/icons-react";
 import type { Props } from "./Automation";
 import { letter } from "./model";
-import { can, dest, Health, scanSummary, coveragePeriod } from "./Automation";
+import { can, confirmForwarding, startRule, dest, Health, scanSummary, coveragePeriod } from "./Automation";
 import { WorkBar } from "./Workspace";
 const time = (n: number | null) =>
   n ? new Date(n).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
@@ -65,42 +64,24 @@ export function Home({
   go,
   choose,
   account,
-}: Props & { choose: (i: number) => void; account: (i: number) => void }) {
+}: Props & { choose: (i: number) => void; account: (i: number, purpose?: "calendar") => void }) {
   const { panel: p, working, edit } = control;
   const active = p.rules.some((r) => r.enabled);
   const paused = p.paused.some(Boolean);
+  const multiple = p.rules.filter((r,i) => r.enabled || p.paused[i]).length > 1;
   const name = (k: number) => p.protected ? "账号 " + letter(k) : p.aliases[k] || "账号 " + letter(k);
   const n = slots.filter((s) => s?.confirmed).length;
+  const endpoint = (k: number) => {
+    const x = slots[k];
+    const label = p.aliases[k] || x?.name || name(k);
+    const sameName = slots.some((other, idx) => idx !== k && (p.aliases[idx] || other?.name) === label);
+    return <span className="endpoint" title={x ? label + " · 尾号 " + x.suffix : label}>
+      <b className={"badge " + (k === 0 ? "a" : "b")}>{letter(k)}</b>
+      <span>{label}{x && sameName ? " · " + x.suffix : ""}</span>
+    </span>;
+  };
   return (
     <div className="desk">
-      {(active || paused || p.work != null || p.meeting > Date.now()) && (
-        <WorkBar control={control} slots={slots} />
-      )}
-      <section className="pair">
-        {slots.map((s, k) => (
-          <button key={k} onClick={() => account(k)}>
-            <span className={"badge " + (k ? "b" : "a")}>{letter(k)}</span>
-            <span className="grow">
-              <strong>{name(k)}</strong>
-              <small>
-                {s?.confirmed ? s.name + " · " + s.suffix : "前往连接账号"}
-              </small>
-            </span>
-            <span className="tagline">
-              {s?.verified ? (
-                <>
-                  <IconShieldCheck />
-                  接收已验证
-                </>
-              ) : s?.confirmed ? (
-                "已连接"
-              ) : (
-                "未确认"
-              )}
-            </span>
-          </button>
-        ))}
-      </section>
       {p.overlap && (
         <div className="cross" role="status">
           <IconAlertTriangle />
@@ -123,7 +104,7 @@ export function Home({
           </div>
         </div>
       )}
-      <div className="row overviewHead">
+      {multiple && <div className="row overviewHead">
         <h2 className="grow">转发方向</h2>
         {paused && (
           <button
@@ -160,7 +141,7 @@ export function Home({
             }
           >
             <IconPlayerPlay />
-            恢复转发
+            {multiple ? "恢复全部暂停方向" : "恢复转发"}
           </button>
         )}
         {active && (
@@ -170,26 +151,16 @@ export function Home({
             onClick={() => edit("suspend")}
           >
             <IconPlayerPause />
-            暂停转发
+            {multiple ? "暂停全部转发" : "暂停转发"}
           </button>
         )}
-      </div>
-      <p className="legend">
-        {n < 2
-          ? "先在账号连接中确认两个身份，然后验证接收方。"
-          : "箭头从来源指向接收方。同一轮的多条私聊可合成一张卡片，投递次数也包含日历卡片。按设定间隔检查。飞书索引、网络或睡眠可能导致延迟或漏报，接口受理不保证客户端弹窗。"}
-      </p>
+      </div>}
       {p.rules.slice(0, slots.length).map((r, i) => {
         const s = p.stats[i];
-        if (
-          (active || paused) &&
-          !r.enabled &&
-          !p.paused[i] &&
-          !s.warning &&
-          !p.local[i] &&
-          !p.held[i]
-        )
-          return null;
+        const j = dest(i, p);
+        const offline = slots.findIndex((x,k) => (k === i || can(i,r,k)) && (!x?.confirmed || !x.renewable));
+        const configure = () => { choose(i); go(3); };
+        const route = letter(i) + " → " + letter(j);
         const status =
           r.enabled && p.work != null && !can(i, r, p.work)
             ? "待切换"
@@ -205,12 +176,12 @@ export function Home({
                     : "运行中"
                   : "未开启";
         return (
-          <section className="lane" key={i}>
+          <section className={"lane" + (r.enabled ? " liveLane" : "")} key={i}>
             <div className="row laneHead">
               <h2 className="row">
-                <span>{name(i)}</span>
+                {endpoint(i)}
                 <IconArrowRight />
-                <span>{name(dest(i, p))}</span>
+                {endpoint(j)}
               </h2>
               <span
                 className={
@@ -220,18 +191,34 @@ export function Home({
                 {status}
               </span>
               <div className="grow" />
-              <button
-                className="link"
-                onClick={() => {
-                  choose(i);
-                  go(3);
-                }}
-              >
-                {r.enabled || p.paused[i] ? "查看规则" : "配置方向"}
-                <IconChevronRight />
-              </button>
+              {(r.enabled || p.paused[i]) && (
+                <button className={p.paused[i] ? "primary" : "outline"} disabled={working} onClick={() =>
+                  p.paused[i] ? ask("恢复 " + route + "？", name(i) + " → " + name(j) + "，按当前规则提醒恢复后的新消息。", "确认恢复", () => edit("resume_one", i))
+                    : edit("suspend_one", i)
+                }>{p.paused[i] ? <IconPlayerPlay /> : <IconPlayerPause />}{p.paused[i] ? "恢复" : "暂停"}{multiple ? " " + route : "转发"}</button>
+              )}
+              {r.enabled || p.paused[i] ? (
+                <button className="link gray" disabled={working} onClick={() =>
+                  ask("关闭 " + route + "？", "会保留当前规则。重新开启后只提醒新消息。", "确认关闭", () => edit("stop", i))
+                }>关闭 {route}</button>
+              ) : p.error ? (
+                <button className="outline" onClick={() => go(4)}>处理保存错误</button>
+              ) : offline >= 0 ? (
+                <button className="outline" onClick={() => account(offline)}>连接账号 {letter(offline)}</button>
+              ) : p.work != null ? (
+                <button className="outline" disabled={working} onClick={() =>
+                  ask("切回按各方向设置？", "已开启的方向会改回各自默认的接收账号。切换后可以开启 " + route + "。", "切回默认方向", () => edit("work",0,undefined,undefined,10))
+                }>切回各方向设置</button>
+              ) : r.calendar && !slots[i]?.calendar ? (
+                <button className="outline" onClick={() => account(i, "calendar")}>授权日历</button>
+              ) : (
+                <button key="activate" className="primary" disabled={working}
+                  onClick={() => confirmForwarding({control, slots, ask}, i, startRule(r))}>
+                  <IconPlayerPlay />开启 {route}
+                </button>
+              )}
             </div>
-            <p>
+            <div className="row laneScope"><p className="grow">
               {r.dm || r.group || r.calendar
                 ? [
                     r.dm ? "真人私聊" : "",
@@ -249,8 +236,13 @@ export function Home({
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : "请选择范围和提醒方式"}
+                : "真人私聊 · 仅提醒 · 每 30 秒"}
             </p>
+              <button className="link" onClick={configure}>
+                {r.enabled || p.paused[i] ? "查看规则" : "修改规则"}
+                <IconChevronRight />
+              </button>
+            </div>
             {(p.held[i] > 0 || p.local[i] > 0) && (
               <div className="row">
                 暂缓 {p.held[i]} 条 · 本机待核对 {p.local[i]} 条
@@ -261,15 +253,13 @@ export function Home({
                 )}
               </div>
             )}
-            {(r.enabled || s.checked || s.warning || p.paused[i]) && (
+            {(r.enabled || s.warning || p.paused[i]) && (
               <>
                 <div className="numbers">
                   {[
                     ["已计入消息", s.messages + " 条"],
                     ["机器人投递", s.sent + " 次"],
-                    ["完整检查", time(s.last_success)],
-                    ["上次投递", time(s.delivered)],
-                    ["下次计划", time(p.next[i])],
+                    ["上次完整检查", time(s.last_success)],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <small>{k}</small>
@@ -283,12 +273,24 @@ export function Home({
                     {s.calendar_sent} 次
                   </p>
                 )}
-                <Health stat={s} enabled={r.enabled} go={go} />
+                {(s.warning || s.gap || s.incomplete || s.expired || s.pending || s.uncovered) ? <Health stat={s} enabled={r.enabled} go={go} /> : (
+                  <details className="healthDetails">
+                    <summary>检查详情</summary>
+                    <p>上次投递 {time(s.delivered)}　下次计划 {time(p.next[i])}</p>
+                    <Health stat={s} enabled={r.enabled} go={go} />
+                  </details>
+                )}
               </>
             )}
           </section>
         );
       })}
+      {(active || paused || p.work != null || p.meeting > Date.now()) && (
+        <details className="moreControls" key={String(p.work != null || p.meeting > Date.now())} open={p.work != null || p.meeting > Date.now()}>
+          <summary>工作账号、会议模式与共享屏幕保护</summary>
+          <WorkBar control={control} slots={slots} />
+        </details>
+      )}
       <div className="row homeEnd">
         <p className="grow">
           {n < 2
@@ -351,7 +353,7 @@ export function Activity({
     month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   });
   const copyDaily = () => copy([
-    "Lark Bridge · 近 24 小时汇总 · 本次运行内有记录的时段（UTC）",
+    "Larky · 近 24 小时汇总 · 本次运行内有记录的时段（UTC）",
     "方向 | 最早 | 最近 | 检查轮次 | 计入消息 | 其中补入 | 消息卡 | 日历卡 | 异常记录 | 超出回看范围",
     ...daily.map(d => [routeLabel(d.i,d.target), new Date(d.first).toISOString(),
       new Date(d.last).toISOString(), d.checks, d.messages, d.recovered, d.cards,
@@ -360,7 +362,7 @@ export function Activity({
   const report = () =>
     copy(
       [
-        "Lark Bridge 0.9.6 · 本机诊断",
+        "Larky 0.9.8 · 本机诊断",
         "时间 | 方向 | 消息 | 投递 | 复核或重试补入 | 过滤 | 本轮详情待核对 | 搜索与队列 | 超出回看范围的时段 | 状态",
         ...rows.map((e) =>
           [

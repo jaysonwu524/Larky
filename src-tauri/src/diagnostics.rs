@@ -75,7 +75,7 @@ impl Bridge {
             return Err("来源无效。".into());
         }
         let now = Utc::now().timestamp_millis();
-        let mut out=format!("Lark Bridge {} · 本机诊断日志\n系统 {} / {} · 导出时间 {} · UTC\n来源 {} · 明细筛选 {}\n本次运行内的记录。汇总最多覆盖近 24 小时，投递按飞书受理计算。\n",
+        let mut out=format!("Larky {} · 本机诊断日志\n系统 {} / {} · 导出时间 {} · UTC\n来源 {} · 明细筛选 {}\n本次运行内的记录。汇总最多覆盖近 24 小时，投递按飞书受理计算。\n",
             env!("CARGO_PKG_VERSION"),std::env::consts::OS,std::env::consts::ARCH,stamp(now),
             source.map(|i|letter(i).to_string()).unwrap_or_else(||"全部".into()),match kind{Kind::All=>"全部",Kind::Sent=>"有投递",Kind::Error=>"异常",Kind::Gap=>"超出回看",Kind::Recovery=>"续查与补入"});
         let state = if self.vault.retryable {
@@ -125,7 +125,7 @@ impl Bridge {
             }
             writeln!(out, "\n【来源 {}】", letter(i)).unwrap();
             if let Some(x) = x {
-                writeln!(out,"已确认 {} · 可续期 {} · 接收已验证 {} · 机器人权限 {} · 预检有效 {} · 已授权日历 {}",
+                writeln!(out,"已确认 {} · 可续期 {} · 可接收 {} · 机器人权限 {} · 近期已测试发卡 {} · 已授权日历 {}",
                     x.confirmed,x.user.renewable(),x.trusted(),if x.scopes.is_none(){"未检查"}else if x.can_send(){"有"}else{"缺少"},x.preflight_ok(),x.calendar).unwrap();
             } else {
                 out.push_str("未连接\n")
@@ -217,7 +217,7 @@ impl Bridge {
 }
 fn save(dir: &Path, body: &str) -> Result<String> {
     let name = format!(
-        "Lark Bridge-诊断-{}-{}.txt",
+        "Larky-诊断-{}-{}.txt",
         Utc::now().format("%Y%m%d-%H%M%SZ"),
         &feishu::uuid()[..8]
     );
