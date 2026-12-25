@@ -60,26 +60,40 @@ foreach ($pair in @(@($link,$exe),@($guideLink,"$install\guide.pdf"))) {
         Get-ChildItem -LiteralPath $programs -Filter 'Larky*' | ForEach-Object { Write-Host "Found $($_.Name)" }
         continue
     }
-    $actual = [Environment]::ExpandEnvironmentVariables($shell.CreateShortcut($path).TargetPath)
+    # WScript.Shell may fail to read a Unicode link name on an English host.
+    # Preserve the actual .lnk bytes and use an ASCII path for inspection.
+    $copy = Join-Path $env:RUNNER_TEMP 'verify-shortcut.lnk'
+    Copy-Item -LiteralPath $path -Destination $copy -Force
+    $actual = [Environment]::ExpandEnvironmentVariables($shell.CreateShortcut($copy).TargetPath)
     Write-Host "Link $path -> $actual (expected $target)"
     if (!(Test-Path -LiteralPath $actual) -or (Get-Item -LiteralPath $actual).FullName -ne $target) {
         $linkErrors += "Incorrect shortcut $path"
     }
 }
 Write-Host 'OK version and guide'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LarkyWindow {
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr handle);
+}
+'@
 $app = Start-Process -FilePath $exe -PassThru
 try {
     Wait-Condition { $app.Refresh(); !$app.HasExited -and $app.MainWindowTitle -like 'Larky*' -and $app.Responding } 'visible main window'
     Wait-Condition {
         Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($app.Id)"
     } 'WebView2 child process'
+    $window = $app.MainWindowHandle
+    if (![LarkyWindow]::IsWindowVisible($window)) { throw 'Expected visible window' }
     if (!$app.CloseMainWindow()) { throw 'Could not close window' }
-    Wait-Condition { $app.Refresh(); !$app.HasExited -and $app.MainWindowHandle -eq 0 } 'resident app with a hidden window'
+    Wait-Condition { $app.Refresh(); !$app.HasExited -and ![LarkyWindow]::IsWindowVisible($window) } 'resident app with a hidden window'
     Invoke-Setup $setup 32
     $second = Start-Process -FilePath $exe -PassThru
     Wait-Condition {
         $app.Refresh()
-        $second.HasExited -and !$app.HasExited -and $app.MainWindowTitle -like 'Larky*' -and $app.Responding
+        $second.HasExited -and !$app.HasExited -and [LarkyWindow]::IsWindowVisible($window) -and $app.MainWindowTitle -like 'Larky*' -and $app.Responding
     } 'single instance restored from the background'
 } finally {
     if (!$app.HasExited) { $app.Kill($true); $app.WaitForExit() }

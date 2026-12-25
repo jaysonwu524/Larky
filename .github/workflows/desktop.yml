@@ -2,6 +2,9 @@ name: Desktop builds
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'tests/windows-trial.ps1'
+      - '.github/workflows/windows-trial.yml'
     tags: ['v*']
   pull_request:
   workflow_dispatch:
