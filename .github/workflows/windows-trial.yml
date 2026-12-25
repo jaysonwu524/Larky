@@ -1,0 +1,44 @@
+name: Windows release check
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published version tag (for example v0.9.12)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the public Windows trial and check the release manifest
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a version tag' }
+          $version = $env:RELEASE_TAG.Substring(1)
+          $base = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG"
+          $name = "Larky-$version-Windows-x64-trial.zip"
+          $zip = Join-Path $env:RUNNER_TEMP $name
+          $manifest = (Invoke-WebRequest "$base/SHA256SUMS.txt").Content
+          if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+          Invoke-WebRequest "$base/$name" -OutFile $zip
+          $digest = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (($manifest -split '\r?\n') -cnotcontains "$digest  $name") { throw 'ZIP checksum mismatch' }
+          Write-Host "$digest  $name"
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP\trial"
+      - name: Install, launch, hide, reopen, reinstall and uninstall
+        shell: pwsh
+        run: ./tests/windows-trial.ps1 -Folder "$env:RUNNER_TEMP\trial" -Version $env:RELEASE_TAG.Substring(1)
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
