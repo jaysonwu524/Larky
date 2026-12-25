@@ -43,7 +43,7 @@ jobs:
       matrix:
         include:
           - platform: macOS-arm64
-            os: macos-15
+            os: macos-latest
           - platform: Windows-x64
             os: ubuntu-24.04
     runs-on: ${{ matrix.os }}
@@ -63,12 +63,13 @@ jobs:
           name: guide
           path: docs
       - run: npm ci
-      - name: Prepare versioned guide and stable Rust
+      - name: Prepare versioned guide and Rust 1.89.0
         run: |
           mkdir -p artifacts
           version=$(node -p "require('./package.json').version")
           cp docs/guide.pdf "artifacts/Lark Bridge $version 使用说明书.pdf"
-          rustup default stable
+          rustup toolchain install 1.89.0 --profile minimal --no-self-update
+          rustup override set 1.89.0
           rustc --version
       - name: Test and package Apple Silicon
         if: runner.os == 'macOS'

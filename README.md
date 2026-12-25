@@ -28,7 +28,7 @@
 
 ## 开发与打包
 
-准备 Node.js 22、稳定版 Rust、Chrome 和 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。前端测试使用模拟身份，Rust 测试使用本地模拟服务和内存凭据库。
+准备 Node.js 22、Rust 1.89.0、Chrome 和 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。前端测试使用模拟身份，Rust 测试使用本地模拟服务和内存凭据库。
 
 ```sh
 npm ci
