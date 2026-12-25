@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Larky · 提醒送达记录</title>
+<style>
+:root{--ink:#172e30;--green:#006c5e;--line:#dee7e6;--muted:#516a6e;--pale:#f5f8f7;--mint:#e3f5ee;--amber:#8a4511;--paper:#fff;--radius:10px;--gap:16px;--pad:clamp(16px,4vw,32px);--measure:808px;--control:44px;--small:13px;--body:15px;--title:clamp(24px,5vw,31px);--metric:24px}
+*{box-sizing:border-box}
+body{background:var(--pale);color:var(--ink);font:var(--body)/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:var(--measure);margin:auto;padding:var(--pad) var(--gap)}
+header,nav,.controls,.row,footer{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap}
+header,nav,footer{justify-content:space-between}
+header{font-weight:700;color:var(--green)}
+small,p,footer,label{font-size:var(--small);color:var(--muted)}
+h1{font-size:var(--title);line-height:1.25;margin:var(--pad) 0 0;letter-spacing:-.5px}
+p{margin:6px 0 0}
+section{margin:var(--gap) 0;padding:var(--pad);background:var(--paper);border:1px solid var(--line);border-radius:calc(var(--radius)*1.6)}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px;min-height:var(--control)}
+button,select,summary{cursor:pointer;font-weight:600}
+button:hover,select:hover{border-color:var(--green)}
+button:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+.primary{color:var(--paper);background:var(--green)}
+label{display:grid;gap:4px;flex:1}
+.controls{padding-bottom:var(--gap)}
+select{width:100%;min-width:80px;font-size:var(--body)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);padding:var(--gap) 0;border-top:1px solid var(--line)}
+.stats strong{display:block;color:var(--ink);font-size:var(--metric);overflow-wrap:anywhere}
+progress{display:block;width:100%;height:8px;accent-color:var(--green)}
+#status{color:var(--green);font-weight:600;margin:10px 0 var(--gap)}
+#status.warn,#error{color:var(--amber)}
+.row{gap:8px}
+#timer{flex:1;min-width:120px}
+summary{color:var(--green);padding:10px 0}
+details{margin-top:var(--gap);border-top:1px solid var(--line)}
+textarea{width:100%;resize:vertical;display:block;font-size:var(--body);font-weight:400}
+footer{gap:8px}
+@media(max-width:540px){.controls label:first-child{flex-basis:100%}.stats{gap:8px}.stats strong{font-size:20px}.row button{flex:1;padding-inline:9px}#timer,#cancel{flex-basis:100%}nav button{width:100%}}
+</style>
+<main>
+<header>Larky　/　送达验收<small>离线记录 · 0.9.14</small></header>
+<h1>一条私聊，多久收到提醒？</h1>
+<p>仅在获准的测试账号间操作。每次发送一条普通文字，等本人收到对应的计数卡，再测下一条。此页不连接飞书。</p>
+<section>
+<div class="controls">
+<label>测试设备<select id="os"><option>Mac · Apple Silicon</option><option>Windows · x64</option></select></label>
+<label>消息来源<select id="from"></select></label>
+<label>接收提醒<select id="to"></select></label>
+</div>
+<div class="stats">
+<small>已记录 / 目标<strong id="number"></strong></small>
+<small>P95 延迟<strong id="p95"></strong></small>
+<small>异常样本<strong id="errors"></strong></small>
+</div>
+<progress max="50" value="0" aria-label="本方向记录进度"></progress>
+<div id="status" role="status"></div>
+<div class="row">
+<button id="timer" class="primary">发送时开始计时</button>
+<button id="cancel" hidden>取消计时</button>
+<button data-result="漏">漏报</button><button data-result="重">重复</button><button data-result="错">错投</button>
+</div>
+<p id="hint">收到卡片时点同一按钮停止。已有数据可在下方批量填写。发现错投时，请立即关闭应用中的转发。</p>
+<details id="edit"><summary>查看或修正本方向记录</summary>
+<label>每次独立提醒填一个秒数，异常填「漏」「重」或「错」。用空格、逗号或换行分隔。
+<textarea rows="4" maxlength="12000" autocomplete="off" spellcheck="false" id="samples" placeholder="例如 28 32 45 漏 22"></textarea></label>
+<p id="error" role="alert"></p>
+</details>
+<details><summary>如何判断结果？</summary>
+<p>按设备和方向分别核对。每组至少 50 次独立提醒，零漏报、重复、错投，且 P95 不超过 60 秒。P95 把正常样本从小到大排列，取样本数乘 95% 后向上取整的位置。异常单列，任一次异常都会使该组未达标。</p>
+<p>计时含手动点击误差。索引可能延迟，请先核对运行记录及本人会话，再标记漏报。合并卡、其他会话干扰和刻意断网不纳入正常网络样本。另用诊断日志核对连续 24 小时运行情况。</p>
+</details>
+</section>
+<nav><strong id="groups"></strong><button id="download">下载全部记录</button></nav>
+<footer>切换方向会保留本页数据。关闭前请下载 TXT，重新打开后可按组粘贴秒数和异常标记。</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const selectors=[$('os'),$('from'),$('to')];
+const box=$('samples'), timer=$('timer'), records=new Map();
+for(const id of ['from','to']) for(const letter of 'ABCDEFGHIJ') $(id).add(new Option(letter,letter));
+$('to').value='B';
+let start=null, tick;
+function group(){return $('os').value+'  '+$('from').value+' → '+$('to').value}
+function parse(raw){
+  const items=raw.split(/[\s,，]+/).filter(Boolean);
+  if((raw.trim()&&!items.length)||items.some(v=>!/^([漏重错]|(0|[1-9]\d{0,4})(\.\d{1,3})?)$/.test(v)||Number(v)>86400))return null;
+  return items;
+}
+function summary(items){
+  const times=items.map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
+  const missed=items.filter(v=>v==='漏').length, repeated=items.filter(v=>v==='重').length, wrong=items.filter(v=>v==='错').length;
+  const errors=missed+repeated+wrong;
+  const p95=times.length?times[Math.ceil(times.length*95/100)-1]:null;
+  const count=items.length;
+  const status=errors?'未达标 · 漏报 '+missed+'，重复 '+repeated+'，错投 '+wrong:
+    count<50?'还需 '+(50-count)+' 次独立提醒':p95>60?'未达标 · P95 超过 60 秒':'本组送达样本达标';
+  return {count,errors,delay:p95===null?'—':p95+' 秒',status};
+}
+function refresh(){
+  const same=$('from').value===$('to').value, busy=start!==null;
+  const items=parse(box.value);
+  const ok=!same&&items!==null;
+  const s=summary(items||[]);
+  $('number').textContent=ok?s.count+' / 50':'—';
+  $('errors').textContent=ok?s.errors:'—';
+  $('p95').textContent=ok?s.delay:'—';
+  $('status').textContent=same?'请选择不同的来源和接收账号。':!items?'请修正下方记录。':s.status;
+  $('status').className=!ok||s.errors||s.status.startsWith('未达标')?'warn':'';
+  $('error').textContent=items?'':'仅接受 0 到 86400 秒（最多三位小数）及漏、重、错。';
+  document.querySelector('progress').value=ok?s.count:0;
+  for(const select of selectors)select.disabled=busy||!items;
+  for(const button of document.querySelectorAll('[data-result],#timer'))button.disabled=!ok;
+  box.disabled=busy||same;
+  $('cancel').hidden=!busy;
+  $('groups').textContent='共记录 '+records.size+' 组';
+  $('download').disabled=busy||!records.size||!items;
+}
+function save(){
+  if(!parse(box.value))$('edit').open=true;
+  if(box.value.trim())records.set(group(),box.value);
+  else records.delete(group());
+  refresh();
+}
+for(const select of selectors)select.onchange=()=>{box.value=records.get(group())||'';refresh()};
+box.oninput=save;
+function finish(result){
+  clearInterval(tick);start=null;
+  timer.textContent='发送时开始计时';
+  if(result!==null)box.value=(box.value.trim()+' '+result).trim();
+  save();
+}
+function elapsed(){return Math.ceil(performance.now()-start)/1000}
+timer.onclick=()=>{
+  if(start!==null)return finish(elapsed());
+  start=performance.now();
+  const show=()=>timer.textContent='已收到 · '+elapsed().toFixed(1)+' 秒';
+  show();tick=setInterval(show,100);refresh();
+};
+$('cancel').onclick=()=>finish(null);
+for(const button of document.querySelectorAll('[data-result]'))button.onclick=()=>finish(button.dataset.result);
+$('download').onclick=()=>{
+  const lines=[document.title+' · 0.9.14','导出时间 '+new Date().toISOString(),'仅核对独立提醒样本。每组目标 50 次，P95 ≤ 60 秒，零异常。'];
+  for(const [key,raw] of records){
+    const values=parse(raw);
+    if(!values)return;
+    const s=summary(values);
+    lines.push('',key,s.count+' 次 · P95 '+s.delay+' · '+s.status,values.join(' '));
+  }
+  const a=document.createElement('a');
+  a.download='Larky-0.9.14-送达记录.txt';
+  a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/plain;charset=utf-8'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+refresh();
+</script>
+</html>

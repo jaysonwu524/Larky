@@ -61,6 +61,8 @@
 
 **会自动把聊天发给 AI 吗？** 默认计数和本机摘录均不调用模型。AI 助手只在你确认请求后提交材料，外部模型可能计费。
 
+**怎样测提醒延迟？** 在 GitHub 打开[离线送达记录表](docs/latency.html)，点击下载原始文件，在本地浏览器打开。每次独立提醒点两次计时，也可粘贴秒数。记录按设备和方向分组，关页前下载 TXT。页面不发送消息，测试账号需自行获准。
+
 ## 数据和限制
 
 - 飞书应用密钥和续期凭据保存在系统凭据库。请遵守各企业的跨组织数据共享规定。计数模式仍需要在本机读取消息以完成筛选。
@@ -69,18 +71,23 @@
 
 ## 开发与打包
 
-准备 Node.js 22、Rust 1.89.0、Chrome 和 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。前端测试使用模拟身份，Rust 测试使用本地模拟服务和内存凭据库。
+准备 Node.js 22、Rust 1.89.0、Python 3.11+、Chrome 和 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。前端测试使用模拟身份，Rust 测试使用本地模拟服务和内存凭据库。
 
 ```sh
+python3 -B packaging/release.py versions
+python3 -B tests/test_release.py
 npm ci
 npm run build
 npm run test:ui
+node tests/latency.mjs
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 node docs/guide.mjs
 npm run tauri -- dev
 ```
 
-[GitHub Actions 工作流](.github/workflows/desktop.yml) 会在推送 main、提交 PR 或手动运行时构建。版本标签不再重复启动整套桌面构建，发布验收工作流会单独检查已发布的 Windows 下载包。首先生成 PDF 并运行界面测试，再并行打包。macOS 使用 Apple Silicon 构建机，Windows 使用 Ubuntu、MinGW 和 NSIS 交叉构建。两个安装包内嵌同一份 PDF，校验通过后生成合并下载包。构建无需飞书账号、模型密钥或签名证书。构建产物有保存期限，仓库维护者可在 Actions 选择 Run workflow 重新生成。
+[GitHub Actions 工作流](.github/workflows/desktop.yml) 会在推送 main、提交 PR 或手动运行时构建。版本标签不再重复启动整套桌面构建，发布验收工作流会单独检查已发布的 Windows 下载包。首先生成 PDF 并运行界面测试，再并行打包。macOS 使用 Apple Silicon 构建机，Windows 使用 Ubuntu、MinGW 和 NSIS 交叉构建。两个安装包内嵌同一份 PDF，校验通过后生成合并下载包。最后在干净的 Windows 机器上解压刚生成的 ZIP，安装并启动 Larky。构建无需飞书账号、模型密钥或签名证书。
+
+全套通过后，从该次运行的 `release-files` 产物下载已经核验的 3 个 ZIP、PDF 和总校验表。解开 Actions 的外层压缩包，保留内部 ZIP，在同一提交下运行 `python3 -B packaging/release.py verify 目录路径` 复核。CI 不会自动发布。构建产物有保存期限，仓库维护者可在 Actions 选择 Run workflow 重新生成。
 
 本机打包前先运行上面的前端构建和手册生成命令，创建 artifacts 目录并将 docs/guide.pdf 复制为对应版本的使用说明书。两端构建参数和校验步骤见工作流。发布后，[Windows 安装检查](.github/workflows/windows-trial.yml)会在全新 Windows 云端机器核对公开 ZIP、安装、启动、关窗驻留、覆盖保护、重装和卸载。企业策略与个人电脑上的实际体验仍需独立验收。
 

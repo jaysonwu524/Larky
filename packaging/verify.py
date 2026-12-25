@@ -39,6 +39,8 @@ def verify_mac():
             require(all(info[k]=="Larky" for k in ("CFBundleName","CFBundleExecutable","CFBundleDisplayName"))
                     and info["CFBundleIdentifier"]=="local.larkbridge.desktop", "Unexpected name or identity")
             require(info["CFBundleShortVersionString"] == version, "Unexpected DMG version")
+            arch = subprocess.check_output(["lipo", "-archs", app / "Contents/MacOS/Larky"], text=True)
+            require(arch.strip() == "arm64", "Expected Apple Silicon executable")
             run("cmp", app / "Contents/MacOS/Larky",
                 "src-tauri/target/release/bundle/macos/Larky.app/Contents/MacOS/Larky")
             for target, source in [("使用说明书.pdf", guide), ("使用说明.txt", "docs/04-pilot.md"),

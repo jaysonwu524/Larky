@@ -3,7 +3,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - 'tests/windows-trial.ps1'
       - '.github/workflows/windows-trial.yml'
   pull_request:
   workflow_dispatch:
@@ -23,6 +22,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Check release versions and package validation
+        run: |
+          python3 -B packaging/release.py versions
+          python3 -B tests/test_release.py
       - name: Install Chinese fonts for PDF and browser tests
         run: |
           sudo apt-get update
@@ -37,6 +40,7 @@ jobs:
           if-no-files-found: error
       - run: npm run test:ui
       - run: node tests/trial.mjs
+      - run: node tests/latency.mjs
 
   package:
     name: Package ${{ matrix.platform }}
@@ -120,11 +124,43 @@ jobs:
       - name: Check both trial packages and combine verified files
         run: |
           python3 packaging/trial.py combined --inputs downloads --stage artifacts
-          cd artifacts
-          sha256sum -c SHA256SUMS.txt
+          python3 -B packaging/release.py build downloads release-files
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
+          (cd release-files && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Larky
           path: artifacts/
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release-files/
+          if-no-files-found: error
+          compression-level: 0
+
+  windows-install:
+    name: Test packaged Windows download
+    needs: bundle
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release-files
+      - name: Check the ZIP and run the clean Windows installation test
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $name = "Larky-$version-Windows-x64-trial.zip"
+          $zip = Join-Path 'release-files' $name
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content release-files/SHA256SUMS.txt) -cnotcontains "$hash  $name") { throw 'ZIP checksum mismatch' }
+          $folder = Join-Path $env:RUNNER_TEMP 'trial'
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          ./tests/windows-trial.ps1 -Folder $folder -Version $version

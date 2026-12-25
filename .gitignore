@@ -1,4 +1,5 @@
 .build/
+__pycache__/
 .DS_Store
 node_modules/
 dist/
@@ -26,6 +27,7 @@ docs/*
 !docs/flow.png
 !docs/guide.mjs
 !docs/trial.html
+!docs/latency.html
 !docs/04-pilot.md
 !docs/07-calendar.md
 !docs/10-setup-guide.md
